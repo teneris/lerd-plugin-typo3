@@ -24,6 +24,8 @@ const { context, needConfig } = require('../lib/ops');
     site: checkout.site.name,
     environments: Object.values(config.environments).map((e) => ({ name: e.name, ssh: e.ssh, path: e.path, default: e.name === def })),
     exclude_tables: config.exclude_tables,
+    files: config.files,
+    exclude_files: config.exclude_files,
     after_pull: config.after_pull.map((a) => a.join(' ')),
     checkouts: co.checkoutsOf(checkout.site).map((c) => {
       const service = co.databaseService(c.site);
@@ -38,6 +40,7 @@ const { context, needConfig } = require('../lib/ops');
   console.log(`Environments of ${out.site}:`);
   for (const e of out.environments) console.log(`  ${e.default ? '*' : ' '} ${e.name.padEnd(14)} ${e.ssh}:${e.path}`);
   console.log(`\nLeft out of a pull: ${out.exclude_tables.join(', ') || 'nothing'}`);
+  console.log(`Files a files pull copies: ${out.files.join(', ') || 'none'}, leaving out ${out.exclude_files.join(', ') || 'nothing'}`);
   console.log(`After a pull: ${out.after_pull.map((a) => `typo3 ${a}`).join(', ') || 'nothing'}`);
   for (const c of out.checkouts) {
     console.log(`\n${c.branch}  ${c.url}  database ${c.database}`);

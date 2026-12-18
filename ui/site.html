@@ -97,6 +97,20 @@
       </div>
     </section>
 
+    <section id="files-section">
+      <span class="lerd-label">Files</span>
+      <div class="lerd-card db">
+        <span class="tile"><svg class="i"><use href="#i-file"/></svg></span>
+        <span class="meta">
+          <span class="title" id="files-title"></span>
+          <span class="sub lerd-muted" id="files-sub"></span>
+          <span class="sub"><span class="lerd-muted" id="files-excl-label">Left out:</span> <span id="files-excl" class="lerd-mono"></span> <button class="link" id="files-edit">Edit</button></span>
+          <span class="sub" id="files-warn" hidden></span>
+        </span>
+        <button class="primary" id="pull-files"><svg class="i"><use href="#i-down"/></svg> Pull files</button>
+      </div>
+    </section>
+
     <section>
       <div class="head">
         <span class="lerd-label">Checkouts</span>
@@ -161,6 +175,21 @@
       <span class="spacer"></span>
       <button id="excl-cancel">Cancel</button>
       <button class="primary" id="excl-save">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="files-dialog">
+    <h3>Files a pull copies</h3>
+    <p class="lerd-muted">Folders inside the project, one per line, the same on the server and here, like <span class="lerd-mono">public/fileadmin</span>. A symlinked folder on the server, like Deployer's <span class="lerd-mono">shared/</span>, is followed. Each must be ignored by git.</p>
+    <textarea id="files-text" class="lerd-mono" rows="5" style="width:100%; box-sizing:border-box"></textarea>
+    <p class="lerd-muted">Left out, one per line in rsync's patterns: <span class="lerd-mono">_processed_/</span> is a folder at any depth, <span class="lerd-mono">*.zip</span> any zip file, <span class="lerd-mono">/user_upload/big/</span> one folder.</p>
+    <textarea id="files-excl-text" class="lerd-mono" rows="6" style="width:100%; box-sizing:border-box"></textarea>
+    <p class="lerd-muted" id="files-error"></p>
+    <div class="lerd-toolbar">
+      <button id="files-defaults">TYPO3 defaults</button>
+      <span class="spacer"></span>
+      <button id="files-cancel">Cancel</button>
+      <button class="primary" id="files-save">Save</button>
     </div>
   </dialog>
 

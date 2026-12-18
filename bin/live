@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The TYPO3 tab's live pull: lerd runs this behind a pseudo terminal the page
+// The TYPO3 tab's live pull of the database, or with what=files the files: lerd runs this behind a pseudo terminal the page
 // reads, so every step and lerd's own output show while they happen.
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -13,8 +13,9 @@ if (!process.env.LERD_SITE || !/^[\w-]+$/.test(env)) {
 }
 // Ctrl+C from the tab reaches the pull too; this waits for it to tidy up.
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => {});
-const args = [env, '--site', process.env.LERD_SITE, ...(branch ? ['--branch', branch] : []), ...(q.get('after') === '0' ? ['--no-after'] : [])];
-const r = spawnSync(path.join(__dirname, 'pull'), args, {
+const files = q.get('what') === 'files';
+const args = [env, '--site', process.env.LERD_SITE, ...(branch ? ['--branch', branch] : []), ...(!files && q.get('after') === '0' ? ['--no-after'] : [])];
+const r = spawnSync(path.join(__dirname, files ? 'files' : 'pull'), args, {
   stdio: ['ignore', 'inherit', 'pipe'],
   encoding: 'utf8',
   env: { ...process.env, LERD_SURFACE: 'cli', LERD_TYPO3_LIVE: '1' },

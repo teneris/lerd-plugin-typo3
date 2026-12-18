@@ -1,16 +1,19 @@
 api_version: 1
 name: typo3
 lerd: ">=2.0"
-version: 0.8.0
-description: TYPO3 for Lerd. Pull a server's database without the cache tables, wire .env to Lerd's database and give every worktree its own base URL
+version: 0.9.0
+description: TYPO3 for Lerd. Pull a server's database without the cache tables and its fileadmin, wire .env to Lerd's database and give every worktree its own base URL
 docs: DOCS.md
 icon: icon.svg
 
-# lerd typo3:pull | env | list
+# lerd typo3:pull | files | env | list
 commands:
   - name: pull
     usage: "Replace this checkout's database with a server's, after a snapshot, then run database:updateschema, extension:setup, cache:flush and create the local admin: pull [environment] [--no-after] [--site name] [--branch worktree]"
     run: bin/pull
+  - name: files
+    usage: "Copy a server's user files (files: in .lerd/typo3.yaml, public/fileadmin by default) into this checkout with rsync, never deleting and leaving committed files alone: files [environment] [--site name] [--branch worktree]"
+    run: bin/files
   - name: env
     usage: "Write the .env values from .lerd/typo3.yaml into this checkout, or every checkout with --all; --restore-settings puts back the settings.php lerd changed: env [--all] [--restore-settings]"
     run: bin/env
@@ -24,6 +27,11 @@ site_commands:
     description: Replace this checkout's database with the default environment's from .lerd/typo3.yaml, after a before-typo3-pull snapshot, then run the after_pull commands and create the local admin
     confirm: true
     run: bin/pull
+  - name: files
+    label: Pull TYPO3 files
+    description: Copy the default environment's fileadmin (the files: folders of .lerd/typo3.yaml) into this checkout with rsync; nothing is deleted
+    confirm: true
+    run: bin/files
   - name: env
     label: Write TYPO3 .env
     description: Write the Lerd database connection and this checkout's base URLs into its .env, as .lerd/typo3.yaml declares them
@@ -56,6 +64,17 @@ mcp:
           after: {type: boolean, description: Run the after_pull commands; true when omitted}
       run: bin/pull
       timeout: 10m
+    - name: files
+      description: Copy a TYPO3 site's user files (public/fileadmin, or the files folders of .lerd/typo3.yaml) from one of its servers into lerd's checkout with rsync over SSH, leaving out processed images. Never deletes, never writes on the server, leaves files git tracks alone
+      input_schema:
+        type: object
+        required: [site]
+        properties:
+          site: {type: string, description: lerd site name}
+          env: {type: string, description: "Environment from .lerd/typo3.yaml; the default one when omitted"}
+          branch: {type: string, description: Worktree branch to copy into, instead of the main checkout}
+      run: bin/files
+      timeout: 30m
 
 requires: [ssh, git]
 

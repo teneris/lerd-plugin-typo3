@@ -1,6 +1,6 @@
 # TYPO3 for Lerd
 
-Pull a TYPO3 database from your servers, point `.env` at Lerd's database and give every git worktree its own base URL, without a single local value in a tracked file.
+Pull a TYPO3 database and fileadmin from your servers, point `.env` at Lerd's database and give every git worktree its own base URL, without a single local value in a tracked file.
 
 ## Set up a project
 
@@ -27,11 +27,13 @@ Then, in the project:
 ```bash
 lerd typo3:env --restore-settings   # write .env, put back settings.php
 lerd typo3:pull                     # pull the default environment
+lerd typo3:files                    # copy its fileadmin
 ```
 
 ## Commands
 
 - `lerd typo3:pull [environment]` dumps the server's database, imports it after a `before-typo3-pull` snapshot, writes `.env` and runs `after_pull` (by default `database:updateschema`, `extension:setup` and `cache:flush`) and, with `admin:` in the config, creates a backend admin with `backend:createadmin`, leaving one that exists alone. Its password is `admin.password`, or `TYPO3_LOCAL_ADMIN_PASSWORD` in `.env`, which the plugin fills with a new one the first time. `--no-after` skips all of that. `lerd db:restore before-typo3-pull` undoes a pull. Ctrl+C stops it the same way the tab's **Stop** does.
+- `lerd typo3:files [environment]` copies the server's user files into this checkout with rsync: the folders under `files:` (by default `public/fileadmin`), leaving out `exclude_files:` (by default `_processed_/` and `_temp_/`, which TYPO3 makes again). It only goes from the server to you, and deletes nothing, here or there. A folder that is a symlink on the server, like Deployer's `shared/fileadmin`, is followed. Each folder must be ignored by git, and files git tracks inside it anyway (like `fileadmin/.htaccess`) are left as committed. A second run copies only what changed, and one that was stopped goes on where it stopped. Needs rsync 3 here (macOS ships an older one: `brew install rsync`, found in `/opt/homebrew/bin` too) and rsync on the server. Environments can have their own `files:` and `exclude_files:`.
 - `lerd typo3:env` writes the `env` values into this checkout's `.env`. `--all` does the main checkout and every worktree. `--restore-settings` puts back `config/system/settings.php` when lerd changed it.
 - `lerd typo3:list` shows the environments, the excluded tables and each checkout's URL, database and `.env` values (secrets masked).
 
@@ -41,12 +43,13 @@ On a TYPO3 site the **TYPO3** tab works on the checkout picked in the dashboard 
 
 - **Environments**: one card per server with its SSH address and whether it answers, and how a pull would dump there (typo3-console or mysqldump). Click a card to pull from it. The gear opens its details: status, dump method and excluded tables, and a form for name, SSH, port, path, PHP binary, console path and default, with **Test connection** and **Remove**. **Add environment** adds one, and **Edit config** opens the whole `.lerd/typo3.yaml`. Changes are written into that file, keeping its comments; commit it so the team gets them.
 - **Database**: pulls the selected environment into this checkout's database, with or without `after_pull`. **Left out** shows the tables whose data the pull skips; **Edit** next to it changes the project's list, or, with **Only for <environment>** ticked, a list for the selected environment alone (unticking it drops that list again). **TYPO3 defaults** fills in the plugin's standard list. Names may use `*`, one per line or separated by commas, and are written into `.lerd/typo3.yaml`. A step list follows it live: connecting over SSH, the snapshot, the download with the megabytes so far, the import, `.env` and each `after_pull` command, each with its time, and the full output folded below. The pull keeps running when you leave the tab, and opening the tab again picks it up. **Stop** ends it: the export on the server is stopped and nothing half-downloaded is imported; stopped during the import, the database is left half imported and the step says so, and the `before-typo3-pull` snapshot brings back what was there.
+- **Files**: the same for the folders under `files:`, with **Pull files**, the progress (percent, files checked and copied, megabytes) and **Stop**. **Edit** next to **Left out** changes the folders and what is left out of them. A folder git does not ignore disables the button until it is in `.gitignore`.
 - **Checkouts**: every checkout with its URL, database and the `.env` values it gets (secrets masked), with warnings when `.env` is missing or not ignored, or `settings.php` was changed. **Write .env for all** does `lerd typo3:env --all`, with the box ticked also `--restore-settings`.
 - **Snapshots** of the checkout's database, each with **Restore**.
 
 A project without `.lerd/typo3.yaml` gets a button that opens the example to fill in.
 
-The site's **Commands** menu has **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull`.
+The site's **Commands** menu has **Pull TYPO3 database**, **Pull TYPO3 files** and **Write TYPO3 .env**, and AI assistants get `typo3_list`, `typo3_pull` and `typo3_files`.
 
 ## How a pull works
 

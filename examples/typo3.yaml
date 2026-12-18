@@ -29,6 +29,16 @@ exclude_tables:
   - tx_extensionmanager_*
   - zzz_*
 
+# Folders lerd typo3:files copies from the server, the same path on both
+# sides; a symlinked one on the server, like Deployer's shared/, is followed.
+# Nothing is deleted, and files git tracks inside them stay as committed.
+files:
+  - public/fileadmin
+# Left out of them, in rsync's patterns. TYPO3 makes these again itself.
+exclude_files:
+  - _processed_/
+  - _temp_/
+
 # Written into .env of the main checkout and of every worktree. .env must be
 # ignored by git; the plugin refuses to write it otherwise.
 env:

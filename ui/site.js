@@ -258,7 +258,68 @@ function renderDb() {
   $('after-list').textContent = afterSteps.length ? afterSteps.join(', ') : 'nothing (after_pull is empty)';
   $('after').disabled = busyNow || !afterSteps.length;
   $('pull').disabled = busyNow || !env || !state.service;
+  renderFiles();
 }
+
+// ---- files ----
+
+const TYPO3_FILES = ['public/fileadmin'];
+const TYPO3_FILE_EXCLUDES = ['_processed_/', '_temp_/'];
+
+function renderFiles() {
+  if (!state || !state.configured) return;
+  const env = envByName(current);
+  const folders = (env && env.files) || state.files;
+  const excl = (env && env.exclude_files) || state.exclude_files;
+  $('files-title').textContent = `${folders.length ? folders.join(', ') : 'No folders'} ⇐ ${env ? env.name : 'pick an environment'}`;
+  $('files-sub').textContent = `${env ? `${env.ssh}:${env.path} · ` : ''}into this checkout with rsync; nothing is deleted, here or on the server`;
+  $('files-excl-label').textContent = env && env.exclude_files ? `Left out on ${env.name}:` : 'Left out:';
+  $('files-excl').textContent = excl.length ? excl.join(', ') : 'nothing';
+  const unsafe = folders.filter((f) => (state.files_git || {})[f] === 'not-ignored');
+  const tracked = folders.filter((f) => (state.files_git || {})[f] === 'tracked-inside');
+  const warn = unsafe.length
+    ? `${unsafe.join(', ')} is not ignored by git, so pulled files would show up in a commit; add it to .gitignore`
+    : tracked.length ? `${tracked.join(', ')} has committed files, which a pull leaves as they are` : '';
+  $('files-warn').hidden = !warn;
+  $('files-warn').replaceChildren(warn ? pill(warn, unsafe.length ? 'bad' : '') : '');
+  $('files-edit').disabled = busyNow;
+  $('pull-files').disabled = busyNow || !env || !folders.length || unsafe.length > 0;
+}
+
+function openFiles() {
+  $('files-text').value = state.files.join('\n');
+  $('files-excl-text').value = state.exclude_files.join('\n');
+  $('files-error').textContent = '';
+  $('files-dialog').showModal();
+}
+
+async function saveFiles() {
+  const lines = (id) => $(id).value.split(/\n+/).map((t) => t.trim()).filter(Boolean);
+  const res = await api('run', { action: 'save-files', files: lines('files-text'), exclude_files: lines('files-excl-text') });
+  if (!res.ok) return ($('files-error').textContent = res.log);
+  $('files-dialog').close();
+  await load();
+}
+
+$('files-edit').addEventListener('click', () => openFiles());
+$('files-cancel').addEventListener('click', () => $('files-dialog').close());
+$('files-defaults').addEventListener('click', () => {
+  $('files-text').value = TYPO3_FILES.join('\n');
+  $('files-excl-text').value = TYPO3_FILE_EXCLUDES.join('\n');
+});
+$('files-save').addEventListener('click', () => saveFiles().catch((e) => ($('files-error').textContent = e.message)));
+
+$('pull-files').addEventListener('click', async () => {
+  const env = current;
+  const folders = (envByName(env) && envByName(env).files) || state.files;
+  const ok = await confirmDialog(`Pull files from ${env}?`, `${folders.join(', ')} from ${env} are copied into this checkout. Files that differ are overwritten here; nothing is deleted, here or on the server. A second pull copies only what changed.`, 'Pull files');
+  if (!ok) return;
+  try {
+    await livePull('live?' + q() + '&what=files&env=' + encodeURIComponent(env), `Files from ${env}`, true);
+  } catch {
+    act(`Files from ${env}`, { action: 'pull-files', env });
+  }
+});
 
 $('pull').addEventListener('click', async () => {
   const env = current;
@@ -322,7 +383,9 @@ $('stop').addEventListener('click', async () => {
   const running = steps.find((x) => x.state === 'run');
   const during = running && running.id === 'import'
     ? 'The import is running: stopping it leaves the database half imported, and the before-typo3-pull snapshot below brings back what was there.'
-    : 'Nothing that was not finished yet is imported.';
+    : running && running.id.startsWith('files')
+      ? 'The files copied so far stay; pulling again goes on from there.'
+      : 'Nothing that was not finished yet is imported.';
   const ok = await confirmDialog('Stop the pull?', during, 'Stop');
   if (!ok || !livePort) return;
   $('stop').disabled = true;

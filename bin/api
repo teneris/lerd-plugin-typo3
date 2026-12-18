@@ -79,8 +79,11 @@ async function state(checkout, ctx) {
     ...base,
     database,
     settings_file: config.settings,
-    environments: Object.values(config.environments).map((e) => ({ name: e.name, ssh: e.ssh, path: e.path, port: e.port || '', php: e.php, console: e.console, exclude_tables: e.exclude_tables || null, default: e.name === def, is_default: e.name === config.default })),
+    environments: Object.values(config.environments).map((e) => ({ name: e.name, ssh: e.ssh, path: e.path, port: e.port || '', php: e.php, console: e.console, exclude_tables: e.exclude_tables || null, files: e.files || null, exclude_files: e.exclude_files || null, default: e.name === def, is_default: e.name === config.default })),
     exclude_tables: config.exclude_tables,
+    files: config.files,
+    exclude_files: config.exclude_files,
+    files_git: Object.fromEntries([...new Set([...config.files, ...Object.values(config.environments).flatMap((e) => e.files || [])])].map((f) => [f, require('../lib/files').folderGitState(checkout.path, f)])),
     after_pull: config.after_pull.map((a) => a.join(' ')),
     admin: config.admin ? config.admin.username : null,
     checkouts,
@@ -143,6 +146,25 @@ function editExcludes(checkout, body) {
   return saveConfig(checkout, next);
 }
 
+// The files dialog: the folders a files pull copies and what it leaves out.
+function editFiles(checkout, body) {
+  let text = '';
+  try {
+    text = fs.readFileSync(configFileOf(checkout), 'utf8');
+  } catch {}
+  const list = (v, what) => {
+    if (!Array.isArray(v)) throw new Error(`${what} must be a list`);
+    return v.map((x) => String(x).trim()).filter(Boolean);
+  };
+  let next;
+  try {
+    next = configedit.setFiles(text, list(body.files, 'files'), list(body.exclude_files, 'exclude_files'));
+  } catch (e) {
+    return { ok: false, log: e.message };
+  }
+  return saveConfig(checkout, next);
+}
+
 // The environment form: edits that one entry of the file, as text.
 function editEnvironment(checkout, body) {
   let text = '';
@@ -168,10 +190,15 @@ async function run(checkout, ctx, body) {
   if (body.action === 'save-config') return saveConfig(checkout, body.content);
   if (body.action === 'save-env' || body.action === 'remove-env') return editEnvironment(checkout, body);
   if (body.action === 'save-excludes') return editExcludes(checkout, body);
+  if (body.action === 'save-files') return editFiles(checkout, body);
   const where = ['--site', checkout.site.name, ...(checkout.branch ? ['--branch', checkout.branch] : [])];
   if (body.action === 'pull') {
     if (typeof body.env !== 'string' || !/^[\w-]+$/.test(body.env)) throw new Error('pick an environment');
     return runBin('pull', [body.env, ...where, ...(body.after === false ? ['--no-after'] : [])]);
+  }
+  if (body.action === 'pull-files') {
+    if (typeof body.env !== 'string' || !/^[\w-]+$/.test(body.env)) throw new Error('pick an environment');
+    return runBin('files', [body.env, ...where]);
   }
   if (body.action === 'env') {
     return runBin('env', ['--site', checkout.site.name, ...(body.all ? ['--all'] : checkout.branch ? ['--branch', checkout.branch] : []), ...(body.restore_settings ? ['--restore-settings'] : [])]);
