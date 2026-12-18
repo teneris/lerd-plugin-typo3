@@ -35,6 +35,14 @@ lerd typo3:pull                     # pull the default environment
 - `lerd typo3:env` writes the `env` values into this checkout's `.env`. `--all` does the main checkout and every worktree. `--restore-settings` puts back `config/system/settings.php` when lerd changed it.
 - `lerd typo3:list` shows the environments, the excluded tables and each checkout's URL, database and `.env` values (secrets masked).
 
+## The TYPO3 tab
+
+On a TYPO3 site the **TYPO3** tab shows, for the checkout picked in the dashboard (main or a worktree):
+
+- **Pull database**: pick an environment, choose whether `after_pull` runs, and pull. The output shows below once it is done.
+- **Checkouts**: every checkout with its URL, database and the `.env` values it gets (secrets masked), with warnings when `.env` is missing or not ignored, or `settings.php` was changed. **Write .env for all checkouts** does `lerd typo3:env --all`, with the box ticked also `--restore-settings`.
+- **Snapshots** of the checkout's database, each with **Restore**.
+
 The site's **Commands** menu has **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull`.
 
 ## How a pull works

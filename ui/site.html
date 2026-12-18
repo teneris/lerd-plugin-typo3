@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>TYPO3</title>
+  <style>
+    body { display: grid; gap: 16px; }
+    section { display: grid; gap: 8px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .grow { flex: 1; min-width: 0; }
+    pre { white-space: pre-wrap; margin: 0; max-height: 360px; overflow: auto; }
+    table { width: 100%; }
+    td, th { text-align: left; vertical-align: top; }
+    td.actions { text-align: right; white-space: nowrap; }
+    dialog p { max-width: 460px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="empty" class="lerd-empty" hidden></div>
+
+  <div id="main" hidden>
+    <section>
+      <span class="lerd-label">Pull database</span>
+      <div class="lerd-card">
+        <div class="lerd-row row">
+          <select id="env"></select>
+          <span id="env-info" class="lerd-muted lerd-mono grow"></span>
+        </div>
+        <div class="lerd-row row">
+          <label><input type="checkbox" id="after" checked> Afterwards run <span id="after-list" class="lerd-mono"></span></label>
+        </div>
+        <div class="lerd-row lerd-muted">Left out: <span id="excludes" class="lerd-mono"></span></div>
+        <div class="lerd-row row">
+          <span class="grow lerd-muted" id="target"></span>
+          <button class="primary" id="pull">Pull database</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <span class="lerd-label">Checkouts</span>
+      <div class="lerd-card flush">
+        <table>
+          <thead><tr><th>Checkout</th><th>URL</th><th>Database</th><th>.env</th></tr></thead>
+          <tbody id="checkouts"></tbody>
+        </table>
+      </div>
+      <div class="lerd-toolbar">
+        <label><input type="checkbox" id="restore-settings"> Put back <span id="settings-file" class="lerd-mono"></span> where only lerd changed it</label>
+        <button id="write-env">Write .env for all checkouts</button>
+      </div>
+    </section>
+
+    <section>
+      <span class="lerd-label">Snapshots of <span id="snap-db" class="lerd-mono"></span></span>
+      <div class="lerd-card flush">
+        <table>
+          <thead><tr><th>Name</th><th>Created</th><th>Size</th><th></th></tr></thead>
+          <tbody id="snapshots"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="log-box" hidden>
+      <span class="lerd-label" id="log-title">Output</span>
+      <pre id="log" class="lerd-card lerd-mono"></pre>
+    </section>
+  </div>
+
+  <dialog id="confirm">
+    <h3 id="confirm-title"></h3>
+    <p id="confirm-text"></p>
+    <div class="lerd-toolbar">
+      <button id="confirm-no">Cancel</button>
+      <button class="primary" id="confirm-yes"></button>
+    </div>
+  </dialog>
+
+  <script src="lerd.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>

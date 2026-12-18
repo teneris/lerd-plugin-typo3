@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+// The TYPO3 tab's endpoints. GET state answers what the tab shows; POST run
+// pulls, writes .env or restores a snapshot, answering the lines a terminal
+// would have shown.
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { load, pickEnvironment } = require('../lib/config');
+const co = require('../lib/checkout');
+const git = require('../lib/git');
+const snapshots = require('../lib/snapshots');
+const { context } = require('../lib/ops');
+
+function runBin(cmd, args) {
+  const r = spawnSync(path.join(process.env.LERD_PLUGIN_DIR, 'bin', cmd), args, {
+    encoding: 'utf8',
+    maxBuffer: 16 << 20,
+    env: { ...process.env, LERD_SURFACE: 'cli' },
+  });
+  return { ok: r.status === 0, log: `${r.stdout || ''}${r.stderr || ''}`.trim() };
+}
+
+function mask(env) {
+  const out = {};
+  for (const [k, v] of Object.entries(env)) out[k] = /PASS|SECRET|KEY|TOKEN/i.test(k) ? '***' : v;
+  return out;
+}
+
+async function state(checkout, ctx) {
+  const config = load(checkout.path) || load(checkout.site.path);
+  const service = co.databaseService(checkout.site);
+  const base = { site: checkout.site.name, branch: checkout.branch, configured: !!config, service };
+  if (!config) return base;
+  let def = null;
+  try {
+    def = pickEnvironment(config).name;
+  } catch {}
+  const checkouts = co.checkoutsOf(checkout.site).map((c) => {
+    const database = co.databaseName(c, config);
+    let env = {};
+    let error = null;
+    try {
+      env = mask(co.envValues(c, config, co.placeholders(c, database, co.connection(service, ctx.services, ctx.runtime, config.database), service)));
+    } catch (e) {
+      error = e.message;
+    }
+    return {
+      branch: c.branch,
+      current: c.path === checkout.path,
+      url: co.checkoutUrl(c),
+      database,
+      isolated: !!(c.worktree && c.worktree.db_isolated),
+      env,
+      error,
+      env_file: fs.existsSync(path.join(c.path, '.env')),
+      env_safe: git.safeToWrite(c.path, '.env'),
+      settings: git.settingsState(c.path, config.settings),
+    };
+  });
+  const database = co.databaseName(checkout, config);
+  let snaps = [];
+  let snapError = null;
+  if (service) {
+    try {
+      snaps = snapshots.list(service, database, checkout.path);
+    } catch (e) {
+      snapError = e.message;
+    }
+  }
+  return {
+    ...base,
+    database,
+    settings_file: config.settings,
+    environments: Object.values(config.environments).map((e) => ({ name: e.name, ssh: e.ssh, path: e.path, default: e.name === def })),
+    exclude_tables: config.exclude_tables,
+    after_pull: config.after_pull.map((a) => a.join(' ')),
+    checkouts,
+    snapshots: snaps,
+    snapshot_error: snapError,
+  };
+}
+
+async function run(checkout, ctx, body) {
+  const where = ['--site', checkout.site.name, ...(checkout.branch ? ['--branch', checkout.branch] : [])];
+  if (body.action === 'pull') {
+    if (typeof body.env !== 'string' || !/^[\w-]+$/.test(body.env)) throw new Error('pick an environment');
+    return runBin('pull', [body.env, ...where, ...(body.after === false ? ['--no-after'] : [])]);
+  }
+  if (body.action === 'env') {
+    return runBin('env', ['--site', checkout.site.name, ...(body.all ? ['--all'] : checkout.branch ? ['--branch', checkout.branch] : []), ...(body.restore_settings ? ['--restore-settings'] : [])]);
+  }
+  if (body.action === 'restore') {
+    const config = load(checkout.path) || load(checkout.site.path) || { database: {} };
+    const service = co.databaseService(checkout.site);
+    if (!service) throw new Error(`${checkout.site.name} has no database service in lerd`);
+    return snapshots.restore(service, co.databaseName(checkout, config), String(body.name || ''), checkout.path);
+  }
+  throw new Error(`unknown action ${body.action}`);
+}
+
+(async () => {
+  const q = new URLSearchParams(process.env.LERD_QUERY || '');
+  // Only a site lerd itself found; an unknown name in the query is never used.
+  if (!process.env.LERD_SITE) throw new Error('site is required and must be a lerd site');
+  const ctx = await context();
+  const checkout = co.resolveCheckout(ctx.sites, { siteName: process.env.LERD_SITE, branch: process.env.LERD_BRANCH || q.get('branch') || '' });
+  if (process.env.LERD_METHOD !== 'POST') return console.log(JSON.stringify(await state(checkout, ctx)));
+  const body = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
+  console.log(JSON.stringify(await run(checkout, ctx, body)));
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

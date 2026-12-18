@@ -1,7 +1,7 @@
 api_version: 1
 name: typo3
-lerd: ">=1.40"
-version: 0.1.0
+lerd: ">=2.0"
+version: 0.2.0
 description: TYPO3 for Lerd. Pull a server's database without the cache tables, wire .env to Lerd's database and give every worktree its own base URL
 docs: DOCS.md
 icon: icon.svg
@@ -58,3 +58,18 @@ mcp:
       timeout: 10m
 
 requires: [ssh, git]
+
+api:
+  - path: state
+    methods: [GET]
+    run: bin/api
+    loopback_only: true
+    timeout: 1m
+  - path: run
+    methods: [POST]
+    run: bin/api
+    loopback_only: true
+    timeout: 10m
+
+ui:
+  site_tab: {title: TYPO3, entry: ui/site.html, when: "framework:typo3"}

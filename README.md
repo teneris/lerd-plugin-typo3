@@ -5,7 +5,7 @@
 > every git worktree its own base URL, without a local value in a tracked file.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Lerd 1.40+](https://img.shields.io/badge/lerd-1.40%2B-ff2d20)](https://lerd.sh)
+[![Lerd 2.0+](https://img.shields.io/badge/lerd-2.0%2B-ff2d20)](https://lerd.sh)
 
 What DDEV does with `ddev pull` and a provider file, for Lerd and TYPO3: the servers live in a committed `.lerd/typo3.yaml`, and one command brings a fresh database down.
 
@@ -28,11 +28,12 @@ lerd typo3:pull staging             # dump, snapshot, import, extension:setup, c
 lerd typo3:list                     # environments and each checkout's .env values
 ```
 
-The site's **Commands** menu gets **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull` through Lerd's MCP server. The full instructions are in [DOCS.md](DOCS.md), the plugin's Documentation tab in the dashboard.
+Every TYPO3 site gets a **TYPO3** tab in the dashboard: pick an environment and pull, see each checkout's URL, database and `.env` values, write `.env` for all checkouts, and restore a snapshot. The site's **Commands** menu gets **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull` through Lerd's MCP server. The full instructions are in [DOCS.md](DOCS.md), the plugin's Documentation tab in the dashboard.
 
 ## What it adds to Lerd
 
 - Commands `typo3:pull`, `typo3:env`, `typo3:list`
+- A **TYPO3** site tab, shown on sites whose framework is TYPO3, with two API endpoints behind it (`state`, `run`), both loopback only
 - Site commands **Pull TYPO3 database** and **Write TYPO3 .env**
 - A `worktree.added` hook that writes the new worktree's `.env`
 - MCP tools `typo3_list` and `typo3_pull`, with a skill
@@ -47,12 +48,12 @@ The site's **Commands** menu gets **Pull TYPO3 database** and **Write TYPO3 .env
 ## What it reads, changes and sends
 
 - **Reads**: `.lerd/typo3.yaml` and `.env` in the project, git's status of `.env` and the settings file, and the site list and services from Lerd's API. On the server it runs `typo3 list`, then either `typo3 database:export` or a short PHP script that loads TYPO3's configuration and prints only the default connection's driver, host, port, database, user, password and socket, plus `SHOW TABLES` and `mysqldump`. Nothing is written on the server.
-- **Changes**: the checkout's Lerd database (after a snapshot), its `.env`, with `--restore-settings` its tracked settings file back to the committed version, and a temporary dump in the plugin's data folder that is deleted after the import.
+- **Changes**: the checkout's Lerd database (after a snapshot, or a snapshot you restore from the tab), its `.env`, with `--restore-settings` its tracked settings file back to the committed version, and a temporary dump in the plugin's data folder that is deleted after the import.
 - **Sends**: nothing, except the SSH connections to the servers you list. The database password from the server reaches the dump on ssh's input, never a command line, and is not stored.
 
 ## Requirements
 
-- Lerd 1.40 or newer, and Node, which Lerd installs
+- Lerd 2.0 or newer, and Node, which Lerd installs
 - `ssh` and `git` on this machine, a key in the agent, the servers in `known_hosts`
 - On the server: PHP, and typo3-console or `mysqldump`/`mariadb-dump` (`pg_dump` for PostgreSQL)
 
@@ -65,4 +66,4 @@ lerd plugin install .
 
 ## License
 
-MIT
+MIT. `ui/lerd.js` is Lerd's plugin boilerplate, MIT, Copyright (c) 2026 George Dumitrescu.
