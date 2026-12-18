@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+// lerd typo3:env [--all] [--restore-settings] [--site name] [--branch worktree]
+// Writes the .env values from .lerd/typo3.yaml into this checkout, or into the
+// main folder and every worktree with --all.
+const { parseArgs, mcpInput } = require('../lib/args');
+const { load } = require('../lib/config');
+const { resolveCheckout, checkoutsOf } = require('../lib/checkout');
+const { context, writeEnv, needConfig } = require('../lib/ops');
+
+(async () => {
+  const input = mcpInput();
+  const opts = input || parseArgs(process.argv.slice(2), ['all', 'restore-settings']);
+  const ctx = await context();
+  const checkout = resolveCheckout(ctx.sites, {
+    siteName: (input && input.site) || opts.site || (process.env.LERD_SURFACE === 'cli' ? '' : process.env.LERD_SITE),
+    branch: (input && input.branch) || opts.branch || process.env.LERD_BRANCH,
+    cwd: process.cwd(),
+  });
+  const targets = opts.all ? checkoutsOf(checkout.site) : [checkout];
+  let failed = 0;
+  for (const c of targets) {
+    try {
+      const config = needConfig(load(c.path) || load(c.site.path), c);
+      writeEnv(c, config, ctx, { restoreSettings: !!opts['restore-settings'] });
+    } catch (e) {
+      failed++;
+      console.error(e.message);
+    }
+  }
+  if (failed) process.exit(1);
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

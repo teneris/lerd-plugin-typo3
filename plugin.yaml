@@ -1,0 +1,60 @@
+api_version: 1
+name: typo3
+lerd: ">=1.40"
+version: 0.1.0
+description: TYPO3 for Lerd. Pull a server's database without the cache tables, wire .env to Lerd's database and give every worktree its own base URL
+docs: DOCS.md
+icon: icon.svg
+
+# lerd typo3:pull | env | list
+commands:
+  - name: pull
+    usage: "Replace this checkout's database with a server's, after a snapshot, then run extension:setup and cache:flush: pull [environment] [--no-after] [--site name] [--branch worktree]"
+    run: bin/pull
+  - name: env
+    usage: "Write the .env values from .lerd/typo3.yaml into this checkout, or every checkout with --all; --restore-settings puts back the settings.php lerd changed: env [--all] [--restore-settings]"
+    run: bin/env
+  - name: list
+    usage: The project's environments, the tables a pull leaves out and the .env values of each checkout
+    run: bin/list
+
+site_commands:
+  - name: pull
+    label: Pull TYPO3 database
+    description: Replace this checkout's database with the default environment's from .lerd/typo3.yaml, after a before-typo3-pull snapshot, then run extension:setup and cache:flush
+    confirm: true
+    run: bin/pull
+  - name: env
+    label: Write TYPO3 .env
+    description: Write the Lerd database connection and this checkout's base URLs into its .env, as .lerd/typo3.yaml declares them
+    confirm: false
+    run: bin/env
+
+hooks:
+  worktree.added: bin/on-worktree
+
+mcp:
+  skill: SKILL.md
+  tools:
+    - name: list
+      description: List a TYPO3 site's pull environments from .lerd/typo3.yaml, the tables a pull leaves out, and the .env values each checkout (main and worktrees) gets. Read only
+      input_schema:
+        type: object
+        required: [site]
+        properties:
+          site: {type: string, description: lerd site name}
+      run: bin/list
+    - name: pull
+      description: Replace a TYPO3 site's lerd database with a dump from one of its servers over SSH, leaving out cache and log tables, after a before-typo3-pull snapshot; then writes .env and runs extension:setup and cache:flush
+      input_schema:
+        type: object
+        required: [site]
+        properties:
+          site: {type: string, description: lerd site name}
+          env: {type: string, description: "Environment from .lerd/typo3.yaml, like staging; the default one when omitted"}
+          branch: {type: string, description: Worktree branch to pull into, instead of the main checkout}
+          after: {type: boolean, description: Run the after_pull commands; true when omitted}
+      run: bin/pull
+      timeout: 10m
+
+requires: [ssh, git]

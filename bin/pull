@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+// lerd typo3:pull [environment] [--site name] [--branch worktree] [--no-after]
+// Replaces this checkout's lerd database with a server's, after a snapshot.
+const { parseArgs, mcpInput } = require('../lib/args');
+const { load } = require('../lib/config');
+const { resolveCheckout } = require('../lib/checkout');
+const { context, pull, needConfig } = require('../lib/ops');
+
+(async () => {
+  const input = mcpInput();
+  const opts = input || parseArgs(process.argv.slice(2), ['no-after']);
+  const envName = input ? input.env : opts.env || opts._[0];
+  const ctx = await context();
+  const checkout = resolveCheckout(ctx.sites, {
+    siteName: (input && input.site) || opts.site || (process.env.LERD_SURFACE === 'cli' ? '' : process.env.LERD_SITE),
+    branch: (input && input.branch) || opts.branch || process.env.LERD_BRANCH,
+    cwd: process.cwd(),
+  });
+  const config = needConfig(load(checkout.path) || load(checkout.site.path), checkout);
+  await pull(checkout, config, ctx, envName, { after: input ? input.after !== false : !opts['no-after'] });
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

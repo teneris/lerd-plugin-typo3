@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// worktree.added: give the new worktree its .env, with its own domain and
+// database, as soon as lerd has set it up. Never fails lerd's own work.
+const fs = require('node:fs');
+const { load } = require('../lib/config');
+const co = require('../lib/checkout');
+const { context, writeEnv } = require('../lib/ops');
+
+(async () => {
+  const payload = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
+  const ctx = await context();
+  const site = ctx.sites.find((s) => s.name === payload.site);
+  if (!site) return;
+  const config = load(site.path);
+  if (!config) return; // not a project that uses this plugin
+  const checkout = co.findWorktree(site, payload.worktree || '');
+  if (!checkout) return console.error(`worktree ${payload.worktree} of ${site.name} not found`);
+  writeEnv(checkout, load(checkout.path) || config, ctx);
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// lerd typo3:list [--site name]
+// The environments in .lerd/typo3.yaml and what each checkout's .env gets.
+const { parseArgs, mcpInput } = require('../lib/args');
+const { load, pickEnvironment } = require('../lib/config');
+const co = require('../lib/checkout');
+const { context, needConfig } = require('../lib/ops');
+
+(async () => {
+  const input = mcpInput();
+  const opts = input || parseArgs(process.argv.slice(2), []);
+  const ctx = await context();
+  const checkout = co.resolveCheckout(ctx.sites, {
+    siteName: (input && input.site) || opts.site || (process.env.LERD_SURFACE === 'cli' ? '' : process.env.LERD_SITE),
+    branch: (input && input.branch) || opts.branch || process.env.LERD_BRANCH,
+    cwd: process.cwd(),
+  });
+  const config = needConfig(load(checkout.path) || load(checkout.site.path), checkout);
+  let def = null;
+  try {
+    def = pickEnvironment(config).name;
+  } catch {}
+  const out = {
+    site: checkout.site.name,
+    environments: Object.values(config.environments).map((e) => ({ name: e.name, ssh: e.ssh, path: e.path, default: e.name === def })),
+    exclude_tables: config.exclude_tables,
+    after_pull: config.after_pull.map((a) => a.join(' ')),
+    checkouts: co.checkoutsOf(checkout.site).map((c) => {
+      const service = co.databaseService(c.site);
+      const database = co.databaseName(c, config);
+      const conn = co.connection(service, ctx.services, ctx.runtime, config.database);
+      const env = co.envValues(c, config, co.placeholders(c, database, conn, service));
+      for (const k of Object.keys(env)) if (/PASS|SECRET|KEY|TOKEN/i.test(k)) env[k] = '***';
+      return { branch: c.branch || '(main)', path: c.path, url: co.checkoutUrl(c), database, env };
+    }),
+  };
+  if (process.env.LERD_SURFACE === 'mcp') return console.log(JSON.stringify(out));
+  console.log(`Environments of ${out.site}:`);
+  for (const e of out.environments) console.log(`  ${e.default ? '*' : ' '} ${e.name.padEnd(14)} ${e.ssh}:${e.path}`);
+  console.log(`\nLeft out of a pull: ${out.exclude_tables.join(', ') || 'nothing'}`);
+  console.log(`After a pull: ${out.after_pull.map((a) => `typo3 ${a}`).join(', ') || 'nothing'}`);
+  for (const c of out.checkouts) {
+    console.log(`\n${c.branch}  ${c.url}  database ${c.database}`);
+    for (const [k, v] of Object.entries(c.env)) console.log(`  ${k}=${v}`);
+  }
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

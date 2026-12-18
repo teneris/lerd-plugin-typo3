@@ -1,0 +1,80 @@
+# TYPO3 for Lerd
+
+Pull a TYPO3 database from your servers, point `.env` at Lerd's database and give every git worktree its own base URL, without a single local value in a tracked file.
+
+## Set up a project
+
+Create `.lerd/typo3.yaml` in the project and commit it. A minimal one:
+
+```yaml
+environments:
+  staging:
+    ssh: deploy@stage.example.com
+    path: /var/www/example/current
+env:
+  DATABASE_HOST: "{{db_host}}"
+  DATABASE_PORT: "{{db_port}}"
+  DATABASE_NAME: "{{database}}"
+  DATABASE_USER: "{{db_user}}"
+  DATABASE_PASSWORD: "{{db_password}}"
+  TYPO3_BASE_URL: "{{url}}"
+```
+
+The keys under `env` are whatever your `additional.php` and site configs read with `getenv()` or `%env(...)%`. Every setting is in the plugin repository's `examples/typo3.yaml`.
+
+Then, in the project:
+
+```bash
+lerd typo3:env --restore-settings   # write .env, put back settings.php
+lerd typo3:pull                     # pull the default environment
+```
+
+## Commands
+
+- `lerd typo3:pull [environment]` dumps the server's database, imports it after a `before-typo3-pull` snapshot, writes `.env` and runs `after_pull` (by default `extension:setup` and `cache:flush`). `--no-after` skips those commands. `lerd db:restore before-typo3-pull` undoes a pull.
+- `lerd typo3:env` writes the `env` values into this checkout's `.env`. `--all` does the main checkout and every worktree. `--restore-settings` puts back `config/system/settings.php` when lerd changed it.
+- `lerd typo3:list` shows the environments, the excluded tables and each checkout's URL, database and `.env` values (secrets masked).
+
+The site's **Commands** menu has **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull`.
+
+## How a pull works
+
+1. If the server has typo3-console, it runs `typo3 database:export -e <table> ...` there, with your excluded tables.
+2. Otherwise it boots just TYPO3's configuration on the server (settings.php, additional.php and the `.env` behind it) to read the default connection, and dumps with `mysqldump` or `pg_dump`. The password goes over ssh's input, never on a command line. Excluded tables come down as empty tables.
+3. The dump goes to the plugin's data folder, is imported into the checkout's Lerd database after a snapshot, and is deleted.
+
+Nothing is written on the server. SSH runs with `BatchMode`, so your key must be loaded in the agent (`ssh-add`) and the host must already be in `known_hosts`: connect once by hand.
+
+## Placeholders
+
+| Placeholder | Main checkout | Worktree `feature-x` |
+|---|---|---|
+| `{{url}}` | `https://site.test/` | `https://feature-x.site.test/` |
+| `{{domain}}` | `site.test` | `feature-x.site.test` |
+| `{{scheme}}` | `https` or `http` | same |
+| `{{branch}}` | empty | `feature-x` |
+| `{{site}}` | the Lerd site name | same |
+| `{{database}}` | the site's database | its own when isolated, else the site's |
+| `{{db_host}}`, `{{db_port}}` | `127.0.0.1` and the published port with PHP running natively on macOS, else `lerd-<service>` and 3306/5432 | same |
+| `{{db_user}}`, `{{db_password}}` | `root`/`lerd` (`postgres`/`lerd`) | same |
+| `{{db_service}}` | the Lerd database service | same |
+
+`database:` in the config overrides `name`, `host`, `port`, `user` or `password`.
+
+## Worktrees
+
+Lerd serves a worktree on `<branch>.<domain>`, but for TYPO3 it neither copies `.env` into it nor rewrites a base URL. This plugin does, when lerd reports the new worktree: it copies the main `.env` and writes the `env` and `worktree_env` values with the worktree's domain and database. After `lerd worktree add` picked an isolated database, or after renaming a branch, run `lerd typo3:env` in the worktree (or `--all`).
+
+Keep `config/sites/*/config.yaml` unchanged and let it read the URL from `.env`:
+
+```yaml
+base: 'https://www.example.com/'
+baseVariants:
+  - base: '%env(TYPO3_BASE_URL)%'
+    condition: 'getenv("TYPO3_BASE_URL")'
+```
+
+## Nothing local in a commit
+
+- `.env` is only written when git ignores it and does not track it.
+- Lerd's TYPO3 wiring writes its connection into the tracked `config/system/settings.php`. The plugin warns about that, and `--restore-settings` puts git's version back, but only when lerd's `.before_lerd` backup equals the committed file, so no change of yours is lost. Your `.env` then carries the connection; that needs an `additional.php` that reads it, like the one in the example. `lerd env` or `lerd setup` may write the file again; run `lerd typo3:env --restore-settings` afterwards.

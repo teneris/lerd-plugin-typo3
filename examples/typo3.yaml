@@ -1,0 +1,55 @@
+# .lerd/typo3.yaml: commit this file. It holds no secrets: the database
+# credentials are read from TYPO3's own configuration on the server.
+
+# The servers you pull from. path is the project folder on the server; with
+# Deployer that is the `current` symlink.
+environments:
+  development:
+    ssh: deploy@dev.example.com
+    path: /var/www/vhosts/example-dev/deployment/current
+  staging:
+    ssh: deploy@stage.example.com
+    path: /var/www/vhosts/example-staging/deployment/current
+    # port: 22
+    # php: php8.4               # the server's PHP binary, php when omitted
+    # console: vendor/bin/typo3 # where typo3-console lives
+default: development
+
+# Left out of every pull. extension:setup recreates them empty afterwards.
+exclude_tables:
+  - cache_*
+  - cf_*
+  - be_sessions
+  - fe_sessions
+  - index_*
+  - sys_file_processedfile
+  - sys_history
+  - sys_lockedrecords
+  - sys_log
+  - tx_extensionmanager_*
+  - zzz_*
+
+# Written into .env of the main checkout and of every worktree. .env must be
+# ignored by git; the plugin refuses to write it otherwise.
+env:
+  DATABASE_HOST: "{{db_host}}"
+  DATABASE_PORT: "{{db_port}}"
+  DATABASE_NAME: "{{database}}"
+  DATABASE_USER: "{{db_user}}"
+  DATABASE_PASSWORD: "{{db_password}}"
+  DB_DATABASE: "{{database}}"          # tells lerd, and plugins like sync, the database name
+  TYPO3_BASE_URL: "{{url}}"            # use it in config/sites/*/config.yaml as '%env(TYPO3_BASE_URL)%'
+  SECOND_SITE_URL: "{{scheme}}://second-site.test/"
+
+# On top of env, for worktrees only. A worktree is served on <branch>.<domain>
+# and every subdomain of it, so a second site can live on one of those.
+worktree_env:
+  SECOND_SITE_URL: "{{scheme}}://second.{{domain}}/"
+
+# TYPO3 commands run in the checkout after a pull, through lerd php.
+after_pull:
+  - extension:setup
+  - cache:flush
+
+# Optional: the tracked file lerd's TYPO3 wiring writes into.
+# settings: config/system/settings.php
