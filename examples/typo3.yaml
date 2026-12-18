@@ -41,6 +41,9 @@ exclude_files:
 
 # Written into .env of the main checkout and of every worktree. .env must be
 # ignored by git; the plugin refuses to write it otherwise.
+# Serve Vite's dev server on vite.<checkout domain>, through a local nginx rule.
+# vite: true
+
 env:
   DATABASE_HOST: "{{db_host}}"
   DATABASE_PORT: "{{db_port}}"
@@ -50,9 +53,9 @@ env:
   DB_DATABASE: "{{database}}"          # tells lerd, and plugins like sync, the database name
   TYPO3_BASE_URL: "{{url}}"            # use it in config/sites/*/config.yaml as '%env(TYPO3_BASE_URL)%'
   SECOND_SITE_URL: "{{scheme}}://second-site.test/"
-  # Vite's dev server through lerd (see the plugin docs, "Vite"): each checkout
-  # gets its own, on its own domain under /@lerd-vite/.
-  # TYPO3_VITE_DEV_SERVER: "{{url}}@lerd-vite/"
+  # Vite's dev server through lerd's vite worker, with vite: true above
+  # (see the plugin docs, "Vite"): each checkout gets its own on vite.<domain>.
+  # TYPO3_VITE_DEV_SERVER: "{{vite_url}}"
   # TYPO3_CONTEXT: "Development"
 
 # On top of env, for worktrees only. A worktree is served on <branch>.<domain>

@@ -51,7 +51,7 @@ async function state(checkout, ctx) {
     let env = {};
     let error = null;
     try {
-      env = mask(co.envValues(c, config, co.placeholders(c, database, co.connection(service, ctx.services, ctx.runtime, config.database), service)));
+      env = mask(co.envValues(c, config, co.placeholders(c, database, co.connection(service, ctx.services, ctx.runtime, config.database), service, config.vite)));
     } catch (e) {
       error = e.message;
     }
@@ -66,7 +66,7 @@ async function state(checkout, ctx) {
       env_file: fs.existsSync(path.join(c.path, '.env')),
       env_safe: git.safeToWrite(c.path, '.env'),
       settings: git.settingsState(c.path, config.settings),
-      vite: require('../lib/vite').check(c),
+      vite: require('../lib/vite').check(c, config),
       sites: (() => {
         try {
           return siteConfig.check(c, all);

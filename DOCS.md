@@ -75,6 +75,7 @@ Nothing is written on the server. SSH runs with `BatchMode`, so your key must be
 | `{{db_host}}`, `{{db_port}}` | `127.0.0.1` and the published port with PHP running natively on macOS, else `lerd-<service>` and 3306/5432 | same |
 | `{{db_user}}`, `{{db_password}}` | `root`/`lerd` (`postgres`/`lerd`) | same |
 | `{{db_service}}` | the Lerd database service | same |
+| `{{vite_url}}` | `https://vite.site.test/` | `https://vite.feature-x.site.test/` |
 
 `database:` in the config overrides `name`, `host`, `port`, `user` or `password`.
 
@@ -114,19 +115,20 @@ custom_workers:
       file: node_modules/vite
 ```
 
-TYPO3's `vite_asset_collector` then needs three things, which the tab shows per checkout as **vite → … ready**:
+TYPO3's `vite_asset_collector` builds its URLs from the dev server's host alone and drops any path, so it cannot reach `/@lerd-vite/` directly. With `vite: true` in `.lerd/typo3.yaml` the plugin gives every checkout `vite.<its domain>` instead, the way DDEV's vite sidecar does: a rule in the checkout's local nginx override (lerd's `custom.d`, never committed) maps that subdomain onto lerd's prefix. The plugin adds it through `lerd nginx edit`, so lerd checks it with `nginx -t`, keeps a backup and reloads; only the marked block is touched. `lerd typo3:env`, **Write .env** and a new worktree add it.
 
-1. The dev server's address in `.env`, per checkout: `TYPO3_VITE_DEV_SERVER: "{{url}}@lerd-vite/"` under `env:` in `.lerd/typo3.yaml`, read in `additional.php` as `'devServerUri' => getenv('TYPO3_VITE_DEV_SERVER') ?: 'auto'`. A worktree gets its own domain there by itself.
-2. A Development context (`TYPO3_CONTEXT`), since `useDevServer: auto` only uses the dev server then. Without the worker running, the page then asks a server that is not there; lerd answers with a 502 that says so.
-3. A patch: up to 2.0 the extension builds its URLs with `withPath()`, which throws the `/@lerd-vite/` path away. [examples/patches/vite-asset-collector-devserver-base-path.patch](examples/patches/vite-asset-collector-devserver-base-path.patch) keeps it (written against 1.16.1; a URL without a path, like DDEV's, comes out as before). With `cweagans/composer-patches`:
-
-```json
-"praetorius/vite-asset-collector": [
-  { "description": "Keep the dev server URI's path, like lerd's /@lerd-vite/", "url": "patches/vite-asset-collector-devserver-base-path.patch", "depth": 1 }
-]
+```yaml
+vite: true            # or {subdomain: assets}
+env:
+  TYPO3_VITE_DEV_SERVER: "{{vite_url}}"   # read as devServerUri in additional.php
+  TYPO3_CONTEXT: "Development"            # useDevServer: auto needs a Development context
 ```
 
-`vite-plugin-typo3` allows `.ddev.site` only; lerd's own settings for the dev server add the site's domains on top, and its `vite-plugin-auto-origin` reads the `X-Forwarded-Proto` lerd sends, so assets are asked for over HTTPS.
+With a Development context TYPO3 always asks the dev server, so start the worker (`lerd start` does, with `vite` under `workers:`); without it lerd answers with a 502 that says so. The tab shows per checkout **vite → https://vite.… ready**, or what is missing: the worker, the `.env` value, the context or the nginx rule.
+
+`vite-plugin-typo3` allows `.ddev.site` only; lerd's own settings for the dev server allow the site's domains and their subdomains on top, and its `vite-plugin-auto-origin` reads the `X-Forwarded-Proto` lerd sends, so assets are asked for over HTTPS.
+
+Without `vite: true`, `TYPO3_VITE_DEV_SERVER: "{{url}}@lerd-vite/"` works too, once `vite_asset_collector` keeps the path: [examples/patches/vite-asset-collector-devserver-base-path.patch](examples/patches/vite-asset-collector-devserver-base-path.patch) does that for 1.16.
 
 ## Nothing local in a commit
 
