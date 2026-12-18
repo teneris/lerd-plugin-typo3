@@ -249,8 +249,11 @@ function renderDb() {
   $('db-sub').textContent = !state.service
     ? 'This site uses no MySQL, MariaDB or PostgreSQL service in lerd.'
     : `${env ? `${env.ssh}:${env.path} · ` : ''}into ${state.service}` +
-      (here && here.branch && !here.isolated ? ' · the database the main checkout shares' : '') +
-      ` · leaves out ${((env && env.exclude_tables) || state.exclude_tables).length} table patterns`;
+      (here && here.branch && !here.isolated ? ' · the database the main checkout shares' : '');
+  const excl = (env && env.exclude_tables) || state.exclude_tables;
+  $('excl-label').textContent = env && env.exclude_tables ? `Left out on ${env.name}:` : 'Left out:';
+  $('excl-list').textContent = excl.length ? excl.join(', ') : 'nothing';
+  $('excl-edit').disabled = busyNow;
   const afterSteps = state.after_pull.map((a) => 'typo3 ' + a).concat(state.admin ? [`admin ${state.admin}`] : []);
   $('after-list').textContent = afterSteps.length ? afterSteps.join(', ') : 'nothing (after_pull is empty)';
   $('after').disabled = busyNow || !afterSteps.length;
@@ -269,6 +272,42 @@ $('pull').addEventListener('click', async () => {
     act(`Pull from ${env}`, { action: 'pull', env, after });
   }
 });
+
+// ---- excluded tables ----
+
+const TYPO3_EXCLUDES = ['cache_*', 'cf_*', 'be_sessions', 'fe_sessions', 'index_*', 'sys_file_processedfile', 'sys_history', 'sys_lockedrecords', 'sys_log', 'tx_extensionmanager_*'];
+
+function openExcludes() {
+  const env = envByName(current);
+  $('excl-env').textContent = env ? env.name : '';
+  $('excl-own').parentElement.hidden = !env;
+  $('excl-own').checked = !!(env && env.exclude_tables);
+  $('excl-text').value = ((env && env.exclude_tables) || state.exclude_tables).join('\n');
+  $('excl-error').textContent = '';
+  $('excl-dialog').showModal();
+}
+
+async function saveExcludes() {
+  const tables = $('excl-text').value.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean);
+  const env = envByName(current);
+  let res;
+  if (env && ($('excl-own').checked || env.exclude_tables)) {
+    // The environment's own list, or dropping it to follow the project's again.
+    const own = $('excl-own').checked;
+    res = await api('run', { action: 'save-env', old: env.name, name: env.name, default: !!env.is_default, fields: { ssh: env.ssh, port: env.port, path: env.path, php: env.php === 'php' ? '' : env.php, console: env.console === 'vendor/bin/typo3' ? '' : env.console, exclude_tables: own ? tables : null } });
+    if (res.ok && !own) res = await api('run', { action: 'save-excludes', tables });
+  } else {
+    res = await api('run', { action: 'save-excludes', tables });
+  }
+  if (!res.ok) return ($('excl-error').textContent = res.log);
+  $('excl-dialog').close();
+  await load();
+}
+
+$('excl-edit').addEventListener('click', () => openExcludes());
+$('excl-cancel').addEventListener('click', () => $('excl-dialog').close());
+$('excl-defaults').addEventListener('click', () => ($('excl-text').value = TYPO3_EXCLUDES.join('\n')));
+$('excl-save').addEventListener('click', () => saveExcludes().catch((e) => ($('excl-error').textContent = e.message)));
 
 // ---- live progress ----
 

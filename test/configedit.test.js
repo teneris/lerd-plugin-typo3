@@ -50,3 +50,20 @@ test('starts a file from nothing', () => {
   const out = setEnvironment('', null, 'live', { ssh: 'a@b', path: '/x' }, true);
   assert.equal(out, 'environments:\n  live:\n    ssh: a@b\n    path: /x\ndefault: live\n');
 });
+
+test('edits the excluded tables, project-wide and per environment', () => {
+  const { setExcludes } = require('../lib/configedit');
+  let out = setExcludes(TEXT, ['cache_*', 'sys_log', 'tx_news_*']);
+  let c = normalize(yaml.parse(out));
+  assert.deepEqual(c.exclude_tables, ['cache_*', 'sys_log', 'tx_news_*']);
+  out = setExcludes(out, ['cf_*']);
+  assert.deepEqual(normalize(yaml.parse(out)).exclude_tables, ['cf_*']);
+  assert.match(out, /# keys\nenv:/);
+  out = setEnvironment(out, 'development', 'development', { ssh: 'a@dev', path: '/srv/dev', exclude_tables: ['only_*'] }, true);
+  c = normalize(yaml.parse(out));
+  assert.deepEqual(c.environments.development.exclude_tables, ['only_*']);
+  assert.equal((out.match(/exclude_tables/g) || []).length, 2);
+  out = setEnvironment(out, 'development', 'development', { ssh: 'a@dev', path: '/srv/dev', exclude_tables: null }, true);
+  assert.equal(normalize(yaml.parse(out)).environments.development.exclude_tables, undefined);
+  assert.deepEqual(normalize(yaml.parse(setExcludes('', []))).exclude_tables, []);
+});

@@ -48,6 +48,7 @@
     .form .hint { grid-column: 2; font-size: 12px; margin-top: -4px; }
     .detail { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 12px 0; font-size: 13px; }
     .spacer { flex: 1; }
+    button.link { height: auto; min-width: 0; padding: 0 4px; border: 0; background: none; text-decoration: underline; cursor: pointer; }
     .step .state { width: 18px; text-align: center; flex: none; }
     .step[data-state="pending"] { opacity: 0.55; }
     .step[data-state="run"] .state::after { content: ""; display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
@@ -90,6 +91,7 @@
           <span class="title" id="db-title"></span>
           <span class="sub lerd-muted" id="db-sub"></span>
           <label class="sub"><input type="checkbox" id="after" checked> Afterwards run <span id="after-list" class="lerd-mono"></span></label>
+          <span class="sub"><span class="lerd-muted" id="excl-label">Left out:</span> <span id="excl-list" class="lerd-mono"></span> <button class="link" id="excl-edit">Edit</button></span>
         </span>
         <button class="primary" id="pull"><svg class="i"><use href="#i-down"/></svg> Pull database</button>
       </div>
@@ -145,6 +147,20 @@
       <button id="env-test">Test connection</button>
       <button id="env-cancel">Cancel</button>
       <button class="primary" id="env-save">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="excl-dialog">
+    <h3>Tables left out of a pull</h3>
+    <p class="lerd-muted">One per line. <span class="lerd-mono">*</span> matches anything, like <span class="lerd-mono">cache_*</span>. They come down empty or not at all; <span class="lerd-mono">extension:setup</span> recreates them.</p>
+    <textarea id="excl-text" class="lerd-mono" rows="14" style="width:100%; box-sizing:border-box"></textarea>
+    <label><input type="checkbox" id="excl-own"> Only for <span id="excl-env" class="lerd-mono"></span>, the other environments keep the project's list</label>
+    <p class="lerd-muted" id="excl-error"></p>
+    <div class="lerd-toolbar">
+      <button id="excl-defaults">TYPO3 defaults</button>
+      <span class="spacer"></span>
+      <button id="excl-cancel">Cancel</button>
+      <button class="primary" id="excl-save">Save</button>
     </div>
   </dialog>
 
