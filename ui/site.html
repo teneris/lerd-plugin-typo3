@@ -4,69 +4,144 @@
   <meta charset="utf-8">
   <title>TYPO3</title>
   <style>
-    body { display: grid; gap: 16px; }
+    body { display: grid; gap: 20px; }
     section { display: grid; gap: 8px; }
-    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .grow { flex: 1; min-width: 0; }
-    pre { white-space: pre-wrap; margin: 0; max-height: 360px; overflow: auto; }
-    table { width: 100%; }
-    td, th { text-align: left; vertical-align: top; }
-    td.actions { text-align: right; white-space: nowrap; }
-    dialog p { max-width: 460px; }
     [hidden] { display: none !important; }
+    svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .tile { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; background: var(--lerd-surface-hover); color: var(--lerd-text-strong); flex: none; }
+    .tile svg.i { width: 18px; height: 18px; }
+    .head { display: flex; align-items: center; gap: 8px; }
+    .head .lerd-label { margin: 0; flex: 1; }
+
+    .envs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+    .env { display: flex; align-items: center; gap: 12px; padding: 12px; cursor: pointer; text-align: left; min-width: 0; }
+    .env[aria-current="true"] { border-color: var(--lerd-accent); box-shadow: 0 0 0 1px var(--lerd-accent); }
+    .env .meta { flex: 1; min-width: 0; display: grid; gap: 2px; }
+    .env .name { font-weight: 600; display: flex; gap: 6px; align-items: center; }
+    .env .host { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .env .gear { padding: 4px; height: auto; border: 0; background: none; }
+    .env.add { height: auto; gap: 8px; justify-content: center; border-style: dashed; color: var(--lerd-text-muted); font-weight: 500; }
+    .dot { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--lerd-text-muted); }
+    .dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--lerd-line); }
+    .dot.ok::before { background: var(--lerd-ok); }
+    .dot.bad::before { background: var(--lerd-bad); }
+    .dot.busy::before { background: var(--lerd-warn); }
+
+    .db { display: flex; align-items: center; gap: 12px; padding: 12px; flex-wrap: wrap; }
+    .db .meta { flex: 1; min-width: 220px; display: grid; gap: 4px; }
+    .db .title { font-weight: 600; }
+    .db .sub { font-size: 12px; }
+    .db button { gap: 6px; }
+
+    .list .item { display: flex; align-items: center; gap: 12px; }
+    .list .meta { flex: 1; min-width: 0; display: grid; gap: 2px; }
+    .list .title { font-weight: 500; overflow-wrap: anywhere; }
+    .list .sub { font-size: 12px; overflow-wrap: anywhere; }
+    .list .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    details pre { margin: 6px 0 0; white-space: pre-wrap; }
+    pre.log { white-space: pre-wrap; margin: 0; max-height: 360px; overflow: auto; }
+
+    dialog { min-width: min(520px, 90vw); }
+    dialog p { max-width: 520px; }
+    .form { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; margin: 12px 0; }
+    .form input[type=text] { width: 100%; box-sizing: border-box; }
+    .form .hint { grid-column: 2; font-size: 12px; margin-top: -4px; }
+    .detail { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 12px 0; font-size: 13px; }
+    .spacer { flex: 1; }
   </style>
 </head>
 <body>
-  <div id="empty" class="lerd-empty" hidden></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-12 8"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-4.3L4 8M4 4v4h4M4 13a8 8 0 0 0 14.7 4.3L20 16M20 20v-4h-4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  </svg>
 
-  <div id="main" hidden>
+  <div id="empty" class="lerd-empty" hidden>
+    <p id="empty-text"></p>
+    <button class="primary" id="create-config" hidden>Create .lerd/typo3.yaml</button>
+  </div>
+
+  <div id="main" hidden style="display:grid; gap:20px">
     <section>
-      <span class="lerd-label">Pull database</span>
-      <div class="lerd-card">
-        <div class="lerd-row row">
-          <select id="env"></select>
-          <span id="env-info" class="lerd-muted lerd-mono grow"></span>
-        </div>
-        <div class="lerd-row row">
-          <label><input type="checkbox" id="after" checked> Afterwards run <span id="after-list" class="lerd-mono"></span></label>
-        </div>
-        <div class="lerd-row lerd-muted">Left out: <span id="excludes" class="lerd-mono"></span></div>
-        <div class="lerd-row row">
-          <span class="grow lerd-muted" id="target"></span>
-          <button class="primary" id="pull">Pull database</button>
-        </div>
+      <div class="head">
+        <span class="lerd-label">Environments</span>
+        <button id="edit-config" title="Edit the whole .lerd/typo3.yaml"><svg class="i"><use href="#i-file"/></svg> Edit config</button>
+        <button id="recheck" title="Check the connections again" aria-label="Check the connections again"><svg class="i"><use href="#i-refresh"/></svg></button>
+      </div>
+      <div class="envs" id="envs"></div>
+    </section>
+
+    <section id="db-section">
+      <span class="lerd-label">Database</span>
+      <div class="lerd-card db">
+        <span class="tile"><svg class="i"><use href="#i-db"/></svg></span>
+        <span class="meta">
+          <span class="title" id="db-title"></span>
+          <span class="sub lerd-muted" id="db-sub"></span>
+          <label class="sub"><input type="checkbox" id="after" checked> Afterwards run <span id="after-list" class="lerd-mono"></span></label>
+        </span>
+        <button class="primary" id="pull"><svg class="i"><use href="#i-down"/></svg> Pull database</button>
       </div>
     </section>
 
     <section>
-      <span class="lerd-label">Checkouts</span>
-      <div class="lerd-card flush">
-        <table>
-          <thead><tr><th>Checkout</th><th>URL</th><th>Database</th><th>.env</th></tr></thead>
-          <tbody id="checkouts"></tbody>
-        </table>
+      <div class="head">
+        <span class="lerd-label">Checkouts</span>
+        <label class="sub"><input type="checkbox" id="restore-settings"> Put back <span id="settings-file" class="lerd-mono"></span> where only lerd changed it</label>
+        <button id="write-env">Write .env for all</button>
       </div>
-      <div class="lerd-toolbar">
-        <label><input type="checkbox" id="restore-settings"> Put back <span id="settings-file" class="lerd-mono"></span> where only lerd changed it</label>
-        <button id="write-env">Write .env for all checkouts</button>
-      </div>
+      <div class="lerd-card flush list" id="checkouts"></div>
     </section>
 
     <section>
       <span class="lerd-label">Snapshots of <span id="snap-db" class="lerd-mono"></span></span>
-      <div class="lerd-card flush">
-        <table>
-          <thead><tr><th>Name</th><th>Created</th><th>Size</th><th></th></tr></thead>
-          <tbody id="snapshots"></tbody>
-        </table>
-      </div>
+      <div class="lerd-card flush list" id="snapshots"></div>
     </section>
 
     <section id="log-box" hidden>
       <span class="lerd-label" id="log-title">Output</span>
-      <pre id="log" class="lerd-card lerd-mono"></pre>
+      <pre id="log" class="lerd-card lerd-mono log"></pre>
     </section>
   </div>
+
+  <dialog id="env-dialog">
+    <h3 id="env-dialog-title"></h3>
+    <div id="env-detail" class="detail"></div>
+    <div class="form">
+      <label for="f-name">Name</label><input type="text" id="f-name" placeholder="staging" autocomplete="off">
+      <label for="f-ssh">SSH</label><input type="text" id="f-ssh" class="lerd-mono" placeholder="deploy@stage.example.com" autocomplete="off">
+      <label for="f-port">Port</label><input type="text" id="f-port" class="lerd-mono" placeholder="22" autocomplete="off">
+      <label for="f-path">Path</label><input type="text" id="f-path" class="lerd-mono" placeholder="/var/www/example/current" autocomplete="off">
+      <span class="hint lerd-muted">The project folder on the server; with Deployer the current symlink.</span>
+      <label for="f-php">PHP</label><input type="text" id="f-php" class="lerd-mono" placeholder="php" autocomplete="off">
+      <label for="f-console">Console</label><input type="text" id="f-console" class="lerd-mono" placeholder="vendor/bin/typo3" autocomplete="off">
+      <span></span><label><input type="checkbox" id="f-default"> Default environment</label>
+    </div>
+    <p class="lerd-muted" id="env-error"></p>
+    <div class="lerd-toolbar">
+      <button id="env-remove">Remove</button>
+      <span class="spacer"></span>
+      <button id="env-test">Test connection</button>
+      <button id="env-cancel">Cancel</button>
+      <button class="primary" id="env-save">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="editor">
+    <h3 id="editor-title"></h3>
+    <textarea id="editor-text" class="lerd-mono" rows="24" style="width:100%; box-sizing:border-box"></textarea>
+    <div class="lerd-toolbar">
+      <button id="editor-cancel">Cancel</button>
+      <button class="primary" id="editor-save">Save</button>
+    </div>
+  </dialog>
 
   <dialog id="confirm">
     <h3 id="confirm-title"></h3>

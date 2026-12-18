@@ -5,7 +5,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { load, pickEnvironment } = require('../lib/config');
+const { load, pickEnvironment, normalize, FILE } = require('../lib/config');
+const yaml = require('../lib/yaml');
+const remote = require('../lib/remote');
+const configedit = require('../lib/configedit');
 const co = require('../lib/checkout');
 const git = require('../lib/git');
 const snapshots = require('../lib/snapshots');
@@ -29,7 +32,12 @@ function mask(env) {
 async function state(checkout, ctx) {
   const config = load(checkout.path) || load(checkout.site.path);
   const service = co.databaseService(checkout.site);
-  const base = { site: checkout.site.name, branch: checkout.branch, configured: !!config, service };
+  const configPath = configFileOf(checkout);
+  let configText = '';
+  try {
+    configText = fs.readFileSync(configPath, 'utf8');
+  } catch {}
+  const base = { site: checkout.site.name, branch: checkout.branch, configured: !!config, service, config_file: path.relative(checkout.path, configPath) || FILE, config_text: configText || fs.readFileSync(path.join(process.env.LERD_PLUGIN_DIR, 'examples', 'typo3.yaml'), 'utf8') };
   if (!config) return base;
   let def = null;
   try {
@@ -71,7 +79,7 @@ async function state(checkout, ctx) {
     ...base,
     database,
     settings_file: config.settings,
-    environments: Object.values(config.environments).map((e) => ({ name: e.name, ssh: e.ssh, path: e.path, default: e.name === def })),
+    environments: Object.values(config.environments).map((e) => ({ name: e.name, ssh: e.ssh, path: e.path, port: e.port || '', php: e.php, console: e.console, exclude_tables: e.exclude_tables || null, default: e.name === def, is_default: e.name === config.default })),
     exclude_tables: config.exclude_tables,
     after_pull: config.after_pull.map((a) => a.join(' ')),
     checkouts,
@@ -80,7 +88,61 @@ async function state(checkout, ctx) {
   };
 }
 
+// The checkout's own .lerd/typo3.yaml when it has one, else the main folder's.
+function configFileOf(checkout) {
+  const own = path.join(checkout.path, FILE);
+  return fs.existsSync(own) ? own : path.join(checkout.site.path, FILE);
+}
+
+// Whether the server answers over ssh, and how a pull would dump there.
+async function check(checkout, envName) {
+  const config = load(checkout.path) || load(checkout.site.path);
+  if (!config) throw new Error(`no ${FILE}`);
+  const env = pickEnvironment(config, envName);
+  try {
+    return { state: 'ok', console: remote.hasConsoleExport(env) };
+  } catch (e) {
+    return { state: 'bad', error: e.message };
+  }
+}
+
+// Saves the config the tab edited, only when it reads as a valid config.
+function saveConfig(checkout, content) {
+  if (typeof content !== 'string' || content.length > 200000) throw new Error('nothing to save');
+  try {
+    normalize(yaml.parse(content, FILE));
+  } catch (e) {
+    return { ok: false, log: e.message };
+  }
+  const file = configFileOf(checkout);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content.endsWith('\n') ? content : content + '\n');
+  return { ok: true, log: `saved ${path.relative(checkout.site.path, file)}; commit it so the team gets it` };
+}
+
+// The environment form: edits that one entry of the file, as text.
+function editEnvironment(checkout, body) {
+  let text = '';
+  try {
+    text = fs.readFileSync(configFileOf(checkout), 'utf8');
+  } catch {}
+  let next;
+  try {
+    if (body.action === 'remove-env') next = configedit.removeEnvironment(text, String(body.name || ''));
+    else {
+      const fields = {};
+      for (const f of configedit.FIELDS) if (body.fields && typeof body.fields[f] === 'string') fields[f] = body.fields[f];
+      next = configedit.setEnvironment(text, body.old ? String(body.old) : null, String(body.name || ''), fields, !!body.default);
+    }
+  } catch (e) {
+    return { ok: false, log: e.message };
+  }
+  return saveConfig(checkout, next);
+}
+
 async function run(checkout, ctx, body) {
+  if (body.action === 'save-config') return saveConfig(checkout, body.content);
+  if (body.action === 'save-env' || body.action === 'remove-env') return editEnvironment(checkout, body);
   const where = ['--site', checkout.site.name, ...(checkout.branch ? ['--branch', checkout.branch] : [])];
   if (body.action === 'pull') {
     if (typeof body.env !== 'string' || !/^[\w-]+$/.test(body.env)) throw new Error('pick an environment');
@@ -104,7 +166,10 @@ async function run(checkout, ctx, body) {
   if (!process.env.LERD_SITE) throw new Error('site is required and must be a lerd site');
   const ctx = await context();
   const checkout = co.resolveCheckout(ctx.sites, { siteName: process.env.LERD_SITE, branch: process.env.LERD_BRANCH || q.get('branch') || '' });
-  if (process.env.LERD_METHOD !== 'POST') return console.log(JSON.stringify(await state(checkout, ctx)));
+  if (process.env.LERD_METHOD !== 'POST') {
+    if (q.get('check')) return console.log(JSON.stringify(await check(checkout, q.get('check'))));
+    return console.log(JSON.stringify(await state(checkout, ctx)));
+  }
   const body = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
   console.log(JSON.stringify(await run(checkout, ctx, body)));
 })().catch((e) => {

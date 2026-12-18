@@ -1,29 +1,42 @@
-// The TYPO3 tab: pull a server's database, see each checkout's URL and .env
-// values, and restore a snapshot. Every value from the API is set as text.
+// The TYPO3 tab: the project's environments as cards, a pull into this
+// checkout's database, each checkout's URL and .env values, and snapshots to
+// restore. Every value from the API is set as text, never as markup.
 const $ = (id) => document.getElementById(id);
 const ctx = lerd.context;
 let state = null;
+let current = null; // the selected environment's name
+const health = {}; // environment name -> { state, console, error }
 let busyNow = false;
 
 function q() {
   return 'site=' + encodeURIComponent(ctx.site) + '&branch=' + encodeURIComponent(ctx.branch || '');
 }
 
-async function api(path, body) {
-  const text = await lerd.api(path + '?' + q(), body ? { method: 'POST', body: JSON.stringify(body) } : {});
+async function api(path, body, extra = '') {
+  const text = await lerd.api(path + '?' + q() + extra, body ? { method: 'POST', body: JSON.stringify(body) } : {});
   return JSON.parse(text);
 }
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined) continue;
     if (k === 'text') node.textContent = v;
     else if (k === 'class') node.className = v;
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else node.setAttribute(k, v);
   }
-  for (const c of children) if (c) node.append(c);
+  for (const c of children) if (c !== null && c !== undefined && c !== false) node.append(c);
   return node;
+}
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'i');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
 }
 
 function pill(text, kind) {
@@ -38,12 +51,12 @@ function confirmDialog(title, text, yes) {
     $('confirm-yes').textContent = yes;
     const done = (v) => {
       d.close();
-      $('confirm-yes').onclick = $('confirm-no').onclick = null;
+      $('confirm-yes').onclick = $('confirm-no').onclick = d.oncancel = null;
       resolve(v);
     };
     $('confirm-yes').onclick = () => done(true);
     $('confirm-no').onclick = () => done(false);
-    d.addEventListener('cancel', () => done(false), { once: true });
+    d.oncancel = () => done(false);
     d.showModal();
   });
 }
@@ -57,72 +70,261 @@ function showLog(title, res) {
 
 function busy(on, label) {
   busyNow = on;
-  for (const b of document.querySelectorAll('button')) if (!b.closest('dialog')) b.disabled = on;
+  for (const b of document.querySelectorAll('#main button')) b.disabled = on;
   if (on) {
     $('log-box').hidden = false;
     $('log-title').textContent = label;
     $('log').textContent = 'Running, this can take a few minutes...';
-  }
+  } else renderDb();
 }
 
-function renderEnvInfo() {
-  const env = state.environments.find((e) => e.name === $('env').value);
-  $('env-info').textContent = env ? `${env.ssh}:${env.path}` : '';
+// ---- environments ----
+
+function envByName(name) {
+  return state && state.environments.find((e) => e.name === name);
 }
+
+function healthLabel(h) {
+  if (h.state === 'ok') return h.console ? 'Connected · typo3-console' : 'Connected · mysqldump';
+  return { bad: 'Unreachable', busy: 'Checking' }[h.state] || 'Not checked';
+}
+
+function renderEnvs() {
+  const cards = state.environments.map((env) => {
+    const h = health[env.name] || {};
+    return el('div', {
+      class: 'lerd-card env', role: 'button', tabindex: '0', 'aria-current': String(env.name === current),
+      onclick: () => select(env.name), onkeydown: (e) => e.key === 'Enter' && select(env.name),
+    },
+    el('span', { class: 'tile' }, icon('server')),
+    el('span', { class: 'meta' },
+      el('span', { class: 'name' }, el('span', { text: env.name }), env.default ? pill('default') : null),
+      el('span', { class: 'host lerd-mono lerd-muted', title: `${env.ssh}:${env.path}`, text: env.ssh }),
+      el('span', { class: 'dot ' + (h.state || ''), title: h.error || '', text: healthLabel(h) })),
+    el('button', { class: 'gear', title: `${env.name} details`, 'aria-label': `${env.name} details`, onclick: (e) => { e.stopPropagation(); openEnv(env.name); } }, icon('gear')));
+  });
+  cards.push(el('button', { class: 'lerd-card env add', onclick: () => openEnv(null) }, icon('plus'), 'Add environment'));
+  $('envs').replaceChildren(...cards);
+}
+
+function select(name) {
+  if (current === name) return;
+  current = name;
+  renderEnvs();
+  renderDb();
+  if (!health[name]) check(name);
+}
+
+async function check(name) {
+  health[name] = { state: 'busy' };
+  renderEnvs();
+  try {
+    health[name] = await api('check', null, '&check=' + encodeURIComponent(name));
+  } catch (e) {
+    health[name] = { state: 'bad', error: e.message };
+  }
+  renderEnvs();
+  renderEnvDetail();
+}
+
+// ---- environment details ----
+
+let editing = null; // the name being edited, or '' for a new one
+
+function renderEnvDetail() {
+  if (editing === null || !$('env-dialog').open) return;
+  const env = envByName(editing);
+  const box = $('env-detail');
+  if (!env) return box.replaceChildren();
+  const h = health[env.name] || {};
+  const rows = [
+    ['Status', el('span', { class: 'dot ' + (h.state || ''), text: healthLabel(h) })],
+    ['Dump with', h.state === 'ok' ? el('span', { text: h.console ? 'typo3 database:export' : 'mysqldump, with TYPO3\'s own connection settings' }) : el('span', { class: 'lerd-muted', text: 'unknown until connected' })],
+    ['Left out', el('span', { class: 'lerd-mono', text: (env.exclude_tables || state.exclude_tables).join(', ') || 'nothing' })],
+  ];
+  if (h.error) rows.push(['Error', el('span', { class: 'lerd-mono', text: h.error })]);
+  box.replaceChildren(...rows.flatMap(([k, v]) => [el('span', { class: 'lerd-muted', text: k }), v]));
+}
+
+function openEnv(name) {
+  const env = name ? envByName(name) : null;
+  editing = name || '';
+  $('env-dialog-title').textContent = env ? env.name : 'Add environment';
+  $('f-name').value = env ? env.name : '';
+  $('f-ssh').value = env ? env.ssh : '';
+  $('f-port').value = env ? env.port : '';
+  $('f-path').value = env ? env.path : '';
+  $('f-php').value = env && env.php !== 'php' ? env.php : '';
+  $('f-console').value = env && env.console !== 'vendor/bin/typo3' ? env.console : '';
+  $('f-default').checked = env ? !!env.is_default : !state.environments.length;
+  $('env-remove').hidden = !env;
+  $('env-test').hidden = !env;
+  $('env-error').textContent = '';
+  $('env-dialog').showModal();
+  renderEnvDetail();
+  if (env && !health[env.name]) check(env.name);
+}
+
+async function saveEnv() {
+  const name = $('f-name').value.trim();
+  const res = await api('run', {
+    action: 'save-env',
+    old: editing || null,
+    name,
+    default: $('f-default').checked,
+    fields: { ssh: $('f-ssh').value.trim(), port: $('f-port').value.trim(), path: $('f-path').value.trim(), php: $('f-php').value.trim(), console: $('f-console').value.trim() },
+  });
+  if (!res.ok) return ($('env-error').textContent = res.log);
+  if (editing && editing !== name) delete health[editing];
+  delete health[name];
+  $('env-dialog').close();
+  current = name;
+  await load();
+  check(name);
+}
+
+async function removeEnv() {
+  const name = editing;
+  $('env-dialog').close();
+  const ok = await confirmDialog(`Remove ${name}?`, `${name} is taken out of ${state.config_file}. Nothing changes on the server.`, 'Remove');
+  if (!ok) return;
+  const res = await api('run', { action: 'remove-env', name });
+  if (!res.ok) return showLog(`Remove ${name}`, res);
+  delete health[name];
+  if (current === name) current = null;
+  await load();
+}
+
+$('env-save').addEventListener('click', () => saveEnv().catch((e) => ($('env-error').textContent = e.message)));
+$('env-cancel').addEventListener('click', () => $('env-dialog').close());
+$('env-remove').addEventListener('click', () => removeEnv());
+$('env-test').addEventListener('click', () => editing && check(editing));
+$('env-dialog').addEventListener('close', () => { editing = null; });
+
+// ---- the whole config ----
+
+function textEditor(title, text) {
+  $('editor-title').textContent = title;
+  $('editor-text').value = text;
+  $('editor').showModal();
+  return new Promise((resolve) => {
+    const done = (v) => {
+      $('editor').close();
+      $('editor-save').onclick = $('editor-cancel').onclick = $('editor').oncancel = null;
+      resolve(v);
+    };
+    $('editor-save').onclick = () => done($('editor-text').value);
+    $('editor-cancel').onclick = () => done(null);
+    $('editor').oncancel = () => done(null);
+  });
+}
+
+async function editConfig() {
+  let text;
+  try {
+    text = await lerd.edit({ path: state.config_file, content: state.config_text, label: 'Environments, excluded tables, .env keys and after_pull commands of this TYPO3 project' });
+  } catch {
+    text = await textEditor(state.config_file, state.config_text);
+  }
+  if (text === null || text === undefined || (state.configured && text === state.config_text)) return;
+  const res = await api('run', { action: 'save-config', content: text });
+  showLog(`Save ${state.config_file}`, res);
+  await load();
+}
+
+$('edit-config').addEventListener('click', () => editConfig());
+$('create-config').addEventListener('click', () => editConfig());
+$('recheck').addEventListener('click', () => state.environments.forEach((e) => check(e.name)));
+
+// ---- database ----
+
+function renderDb() {
+  if (!state || !state.configured) return;
+  const env = envByName(current);
+  const here = state.checkouts.find((c) => c.current);
+  $('db-title').textContent = state.service
+    ? `${state.database} ⇐ ${env ? env.name : 'pick an environment'}`
+    : 'No database service';
+  $('db-sub').textContent = !state.service
+    ? 'This site uses no MySQL, MariaDB or PostgreSQL service in lerd.'
+    : `${env ? `${env.ssh}:${env.path} · ` : ''}into ${state.service}` +
+      (here && here.branch && !here.isolated ? ' · the database the main checkout shares' : '') +
+      ` · leaves out ${((env && env.exclude_tables) || state.exclude_tables).length} table patterns`;
+  $('after-list').textContent = state.after_pull.length ? state.after_pull.map((a) => 'typo3 ' + a).join(', ') : 'nothing (after_pull is empty)';
+  $('after').disabled = busyNow || !state.after_pull.length;
+  $('pull').disabled = busyNow || !env || !state.service;
+}
+
+$('pull').addEventListener('click', async () => {
+  const env = current;
+  const ok = await confirmDialog(`Pull the ${env} database?`, `${state.database} in lerd is replaced with ${env}'s database. A before-typo3-pull snapshot is taken first, which the snapshots below can restore.`, 'Pull database');
+  if (ok) act(`Pull from ${env}`, { action: 'pull', env, after: $('after').checked });
+});
+
+// ---- checkouts ----
+
+function renderCheckouts() {
+  $('settings-file').textContent = state.settings_file;
+  $('checkouts').replaceChildren(...state.checkouts.map((c) => {
+    const pills = [];
+    if (c.current) pills.push(pill('this tab', 'accent'));
+    if (c.isolated) pills.push(pill('own database', 'ok'));
+    if (c.error) pills.push(pill('config error', 'bad'));
+    else if (!c.env_safe) pills.push(pill('.env not ignored by git', 'bad'));
+    else if (!c.env_file) pills.push(pill('no .env yet', 'warn'));
+    if (c.settings === 'lerd') pills.push(pill('settings.php changed by lerd', 'warn'));
+    if (c.settings === 'other') pills.push(pill('settings.php has local changes', 'warn'));
+    const lines = Object.entries(c.env).map(([k, v]) => `${k}=${v}`).join('\n');
+    return el('div', { class: 'lerd-row item' },
+      el('span', { class: 'tile' }, icon('branch')),
+      el('span', { class: 'meta' },
+        el('span', { class: 'title', text: c.branch || 'main' }),
+        el('a', { class: 'sub lerd-mono', href: c.url, target: '_blank', rel: 'noopener', text: c.url }),
+        el('span', { class: 'sub lerd-muted' }, 'database ', el('span', { class: 'lerd-mono', text: c.database })),
+        c.error ? el('span', { class: 'sub lerd-muted', text: c.error }) : null,
+        lines ? el('details', { class: 'sub' }, el('summary', { text: `.env: ${Object.keys(c.env).length} keys` }), el('pre', { class: 'lerd-mono', text: lines })) : null),
+      el('span', { class: 'pills' }, ...pills));
+  }));
+}
+
+$('write-env').addEventListener('click', () => act('Write .env', { action: 'env', all: true, restore_settings: $('restore-settings').checked }));
+
+// ---- snapshots ----
+
+function renderSnapshots() {
+  $('snap-db').textContent = state.database || '';
+  const rows = state.snapshots.slice().reverse().map((s) => el('div', { class: 'lerd-row item' },
+    el('span', { class: 'tile' }, icon('history')),
+    el('span', { class: 'meta' },
+      el('span', { class: 'title lerd-mono', text: s.name }),
+      el('span', { class: 'sub lerd-muted', text: [s.created, s.size].filter(Boolean).join(' · ') })),
+    el('button', { text: 'Restore', onclick: () => restore(s.name) })));
+  if (!rows.length) rows.push(el('div', { class: 'lerd-row lerd-muted', text: state.snapshot_error || 'No snapshots yet. A pull takes one first.' }));
+  $('snapshots').replaceChildren(...rows);
+}
+
+async function restore(name) {
+  const ok = await confirmDialog(`Restore ${name}?`, `${state.database} in lerd is replaced with this snapshot.`, 'Restore');
+  if (ok) act(`Restore ${name}`, { action: 'restore', name });
+}
+
+// ---- loading ----
 
 function render() {
   if (!state.configured) {
     $('main').hidden = true;
     $('empty').hidden = false;
-    $('empty').textContent = 'This project has no .lerd/typo3.yaml yet. Add one with its servers and .env keys, as the plugin\'s Documentation tab shows, then reload this tab.';
+    $('empty-text').textContent = `This project has no ${state.config_file} yet. Create it from the example, fill in your servers and .env keys, and commit it.`;
+    $('create-config').hidden = false;
     return;
   }
   $('empty').hidden = true;
   $('main').hidden = false;
-
-  const select = $('env');
-  const before = select.value;
-  select.replaceChildren(...state.environments.map((e) => el('option', { value: e.name, text: e.name + (e.default ? ' (default)' : '') })));
-  const pick = state.environments.find((e) => e.name === before) || state.environments.find((e) => e.default) || state.environments[0];
-  if (pick) select.value = pick.name;
-  $('pull').disabled = busyNow || !state.environments.length || !state.service;
-  renderEnvInfo();
-  $('after-list').textContent = state.after_pull.length ? state.after_pull.map((a) => 'typo3 ' + a).join(', ') : 'nothing (after_pull is empty)';
-  $('after').disabled = !state.after_pull.length;
-  $('excludes').textContent = state.exclude_tables.join(', ') || 'nothing';
-  const here = state.checkouts.find((c) => c.current);
-  $('target').textContent = state.service
-    ? `Into ${state.database} on ${state.service}` + (here && here.branch && !here.isolated ? ', the database the main checkout shares' : '')
-    : 'This site uses no MySQL, MariaDB or PostgreSQL service in lerd.';
-  $('settings-file').textContent = state.settings_file;
-
-  $('checkouts').replaceChildren(...state.checkouts.map((c) => {
-    const envCell = el('td');
-    if (c.error) envCell.append(pill('config error', 'bad'), el('div', { class: 'lerd-muted', text: c.error }));
-    else {
-      if (!c.env_safe) envCell.append(pill('.env not ignored by git', 'bad'), ' ');
-      else if (!c.env_file) envCell.append(pill('no .env yet', 'warn'), ' ');
-      if (c.settings === 'lerd') envCell.append(pill('settings.php changed by lerd', 'warn'), ' ');
-      if (c.settings === 'other') envCell.append(pill('settings.php has local changes', 'warn'), ' ');
-      const lines = Object.entries(c.env).map(([k, v]) => `${k}=${v}`).join('\n');
-      if (lines) envCell.append(el('details', {}, el('summary', { text: `${Object.keys(c.env).length} keys` }), el('pre', { class: 'lerd-mono', text: lines })));
-    }
-    const link = el('a', { href: c.url, target: '_blank', rel: 'noopener', class: 'lerd-mono', text: c.url });
-    return el('tr', {},
-      el('td', {}, el('span', { text: c.branch || 'main' }), c.current ? ' ' : null, c.current ? pill('this tab', 'accent') : null),
-      el('td', {}, link),
-      el('td', {}, el('span', { class: 'lerd-mono', text: c.database }), c.isolated ? ' ' : null, c.isolated ? pill('own', 'ok') : null),
-      envCell);
-  }));
-
-  $('snap-db').textContent = state.database || '';
-  const rows = state.snapshots.slice().reverse().map((s) => el('tr', {},
-    el('td', { class: 'lerd-mono', text: s.name }),
-    el('td', { text: s.created }),
-    el('td', { text: s.size }),
-    el('td', { class: 'actions' }, el('button', { text: 'Restore', onclick: () => restore(s.name) }))));
-  if (!rows.length) rows.push(el('tr', {}, el('td', { colspan: '4', class: 'lerd-muted', text: state.snapshot_error || 'No snapshots yet. A pull takes one first.' })));
-  $('snapshots').replaceChildren(...rows);
+  if (!envByName(current)) current = (state.environments.find((e) => e.default) || state.environments[0] || {}).name || null;
+  renderEnvs();
+  renderDb();
+  renderCheckouts();
+  renderSnapshots();
 }
 
 async function load() {
@@ -132,35 +334,24 @@ async function load() {
   } catch (e) {
     $('main').hidden = true;
     $('empty').hidden = false;
-    $('empty').textContent = e.message;
+    $('create-config').hidden = true;
+    $('empty-text').textContent = e.message;
   }
 }
 
 async function act(label, body) {
   busy(true, label);
+  let res;
   try {
-    showLog(label, await api('run', body));
+    res = await api('run', body);
   } catch (e) {
-    showLog(label, { ok: false, log: e.message });
-  } finally {
-    busy(false);
-    await load();
+    res = { ok: false, log: e.message };
   }
+  busy(false);
+  await load();
+  showLog(label, res);
 }
 
-$('env').addEventListener('change', renderEnvInfo);
-
-$('pull').addEventListener('click', async () => {
-  const env = $('env').value;
-  const ok = await confirmDialog(`Pull the ${env} database?`, `${state.database} in lerd is replaced with ${env}'s database. A before-typo3-pull snapshot is taken first, which the list below can restore.`, 'Pull database');
-  if (ok) act(`Pull from ${env}`, { action: 'pull', env, after: $('after').checked });
+load().then(() => {
+  if (current) check(current);
 });
-
-$('write-env').addEventListener('click', () => act('Write .env', { action: 'env', all: true, restore_settings: $('restore-settings').checked }));
-
-async function restore(name) {
-  const ok = await confirmDialog(`Restore ${name}?`, `${state.database} in lerd is replaced with this snapshot.`, 'Restore');
-  if (ok) act(`Restore ${name}`, { action: 'restore', name });
-}
-
-load();

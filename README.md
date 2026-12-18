@@ -28,12 +28,12 @@ lerd typo3:pull staging             # dump, snapshot, import, extension:setup, c
 lerd typo3:list                     # environments and each checkout's .env values
 ```
 
-Every TYPO3 site gets a **TYPO3** tab in the dashboard: pick an environment and pull, see each checkout's URL, database and `.env` values, write `.env` for all checkouts, and restore a snapshot. The site's **Commands** menu gets **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull` through Lerd's MCP server. The full instructions are in [DOCS.md](DOCS.md), the plugin's Documentation tab in the dashboard.
+Every TYPO3 site gets a **TYPO3** tab in the dashboard: environments as cards with their connection status and a detail view to edit them, a pull from the one you pick, see each checkout's URL, database and `.env` values, write `.env` for all checkouts, and restore a snapshot. The site's **Commands** menu gets **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull` through Lerd's MCP server. The full instructions are in [DOCS.md](DOCS.md), the plugin's Documentation tab in the dashboard.
 
 ## What it adds to Lerd
 
 - Commands `typo3:pull`, `typo3:env`, `typo3:list`
-- A **TYPO3** site tab, shown on sites whose framework is TYPO3, with two API endpoints behind it (`state`, `run`), both loopback only
+- A **TYPO3** site tab, shown on sites whose framework is TYPO3, with three API endpoints behind it (`state`, `check`, `run`), all loopback only
 - Site commands **Pull TYPO3 database** and **Write TYPO3 .env**
 - A `worktree.added` hook that writes the new worktree's `.env`
 - MCP tools `typo3_list` and `typo3_pull`, with a skill
@@ -48,7 +48,7 @@ Every TYPO3 site gets a **TYPO3** tab in the dashboard: pick an environment and 
 ## What it reads, changes and sends
 
 - **Reads**: `.lerd/typo3.yaml` and `.env` in the project, git's status of `.env` and the settings file, and the site list and services from Lerd's API. On the server it runs `typo3 list`, then either `typo3 database:export` or a short PHP script that loads TYPO3's configuration and prints only the default connection's driver, host, port, database, user, password and socket, plus `SHOW TABLES` and `mysqldump`. Nothing is written on the server.
-- **Changes**: the checkout's Lerd database (after a snapshot, or a snapshot you restore from the tab), its `.env`, with `--restore-settings` its tracked settings file back to the committed version, and a temporary dump in the plugin's data folder that is deleted after the import.
+- **Changes**: `.lerd/typo3.yaml` when you edit environments or the config in the tab; the checkout's Lerd database (after a snapshot, or a snapshot you restore from the tab), its `.env`, with `--restore-settings` its tracked settings file back to the committed version, and a temporary dump in the plugin's data folder that is deleted after the import.
 - **Sends**: nothing, except the SSH connections to the servers you list. The database password from the server reaches the dump on ssh's input, never a command line, and is not stored.
 
 ## Requirements

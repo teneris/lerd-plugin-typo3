@@ -37,11 +37,14 @@ lerd typo3:pull                     # pull the default environment
 
 ## The TYPO3 tab
 
-On a TYPO3 site the **TYPO3** tab shows, for the checkout picked in the dashboard (main or a worktree):
+On a TYPO3 site the **TYPO3** tab works on the checkout picked in the dashboard (main or a worktree):
 
-- **Pull database**: pick an environment, choose whether `after_pull` runs, and pull. The output shows below once it is done.
-- **Checkouts**: every checkout with its URL, database and the `.env` values it gets (secrets masked), with warnings when `.env` is missing or not ignored, or `settings.php` was changed. **Write .env for all checkouts** does `lerd typo3:env --all`, with the box ticked also `--restore-settings`.
+- **Environments**: one card per server with its SSH address and whether it answers, and how a pull would dump there (typo3-console or mysqldump). Click a card to pull from it. The gear opens its details: status, dump method and excluded tables, and a form for name, SSH, port, path, PHP binary, console path and default, with **Test connection** and **Remove**. **Add environment** adds one, and **Edit config** opens the whole `.lerd/typo3.yaml`. Changes are written into that file, keeping its comments; commit it so the team gets them.
+- **Database**: pulls the selected environment into this checkout's database, with or without `after_pull`. The output shows below once it is done.
+- **Checkouts**: every checkout with its URL, database and the `.env` values it gets (secrets masked), with warnings when `.env` is missing or not ignored, or `settings.php` was changed. **Write .env for all** does `lerd typo3:env --all`, with the box ticked also `--restore-settings`.
 - **Snapshots** of the checkout's database, each with **Restore**.
+
+A project without `.lerd/typo3.yaml` gets a button that opens the example to fill in.
 
 The site's **Commands** menu has **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull`.
 
