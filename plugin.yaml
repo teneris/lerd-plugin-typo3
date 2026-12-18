@@ -1,7 +1,7 @@
 api_version: 1
 name: typo3
 lerd: ">=2.0"
-version: 0.10.0
+version: 0.10.1
 description: TYPO3 for Lerd. Pull a server's database without the cache tables and its fileadmin, wire .env to Lerd's database and give every worktree its own base URL
 docs: DOCS.md
 icon: icon.svg
