@@ -46,7 +46,7 @@ test('reads the sample config', () => {
 test('defaults when keys are left out', () => {
   const c = normalize({ environments: { live: { ssh: 'a@b', path: '/x' } } });
   assert.deepEqual(c.exclude_tables, DEFAULT_EXCLUDES);
-  assert.deepEqual(c.after_pull, [['extension:setup'], ['cache:flush']]);
+  assert.deepEqual(c.after_pull, [['database:updateschema'], ['extension:setup'], ['cache:flush']]);
   assert.equal(pickEnvironment(c).name, 'live');
   assert.equal(c.settings, 'config/system/settings.php');
 });

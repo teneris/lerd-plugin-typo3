@@ -1,7 +1,7 @@
 api_version: 1
 name: typo3
 lerd: ">=2.0"
-version: 0.4.0
+version: 0.5.0
 description: TYPO3 for Lerd. Pull a server's database without the cache tables, wire .env to Lerd's database and give every worktree its own base URL
 docs: DOCS.md
 icon: icon.svg
@@ -9,7 +9,7 @@ icon: icon.svg
 # lerd typo3:pull | env | list
 commands:
   - name: pull
-    usage: "Replace this checkout's database with a server's, after a snapshot, then run extension:setup and cache:flush: pull [environment] [--no-after] [--site name] [--branch worktree]"
+    usage: "Replace this checkout's database with a server's, after a snapshot, then run database:updateschema, extension:setup, cache:flush and create the local admin: pull [environment] [--no-after] [--site name] [--branch worktree]"
     run: bin/pull
   - name: env
     usage: "Write the .env values from .lerd/typo3.yaml into this checkout, or every checkout with --all; --restore-settings puts back the settings.php lerd changed: env [--all] [--restore-settings]"
@@ -21,7 +21,7 @@ commands:
 site_commands:
   - name: pull
     label: Pull TYPO3 database
-    description: Replace this checkout's database with the default environment's from .lerd/typo3.yaml, after a before-typo3-pull snapshot, then run extension:setup and cache:flush
+    description: Replace this checkout's database with the default environment's from .lerd/typo3.yaml, after a before-typo3-pull snapshot, then run the after_pull commands and create the local admin
     confirm: true
     run: bin/pull
   - name: env

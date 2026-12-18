@@ -31,7 +31,7 @@ lerd typo3:pull                     # pull the default environment
 
 ## Commands
 
-- `lerd typo3:pull [environment]` dumps the server's database, imports it after a `before-typo3-pull` snapshot, writes `.env` and runs `after_pull` (by default `extension:setup` and `cache:flush`). `--no-after` skips those commands. `lerd db:restore before-typo3-pull` undoes a pull.
+- `lerd typo3:pull [environment]` dumps the server's database, imports it after a `before-typo3-pull` snapshot, writes `.env` and runs `after_pull` (by default `database:updateschema`, `extension:setup` and `cache:flush`) and, with `admin:` in the config, creates a backend admin with `backend:createadmin`, leaving one that exists alone. Its password is `admin.password`, or `TYPO3_LOCAL_ADMIN_PASSWORD` in `.env`, which the plugin fills with a new one the first time. `--no-after` skips all of that. `lerd db:restore before-typo3-pull` undoes a pull.
 - `lerd typo3:env` writes the `env` values into this checkout's `.env`. `--all` does the main checkout and every worktree. `--restore-settings` puts back `config/system/settings.php` when lerd changed it.
 - `lerd typo3:list` shows the environments, the excluded tables and each checkout's URL, database and `.env` values (secrets masked).
 

@@ -250,8 +250,9 @@ function renderDb() {
     : `${env ? `${env.ssh}:${env.path} · ` : ''}into ${state.service}` +
       (here && here.branch && !here.isolated ? ' · the database the main checkout shares' : '') +
       ` · leaves out ${((env && env.exclude_tables) || state.exclude_tables).length} table patterns`;
-  $('after-list').textContent = state.after_pull.length ? state.after_pull.map((a) => 'typo3 ' + a).join(', ') : 'nothing (after_pull is empty)';
-  $('after').disabled = busyNow || !state.after_pull.length;
+  const afterSteps = state.after_pull.map((a) => 'typo3 ' + a).concat(state.admin ? [`admin ${state.admin}`] : []);
+  $('after-list').textContent = afterSteps.length ? afterSteps.join(', ') : 'nothing (after_pull is empty)';
+  $('after').disabled = busyNow || !afterSteps.length;
   $('pull').disabled = busyNow || !env || !state.service;
 }
 

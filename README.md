@@ -24,7 +24,7 @@ Put a `.lerd/typo3.yaml` in the project, see [examples/typo3.yaml](examples/typo
 
 ```bash
 lerd typo3:env --restore-settings   # .env points at Lerd, settings.php back to git's version
-lerd typo3:pull staging             # dump, snapshot, import, extension:setup, cache:flush
+lerd typo3:pull staging             # dump, snapshot, import, updateschema, extension:setup, cache:flush, admin
 lerd typo3:list                     # environments and each checkout's .env values
 ```
 

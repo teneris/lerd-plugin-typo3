@@ -82,6 +82,7 @@ async function state(checkout, ctx) {
     environments: Object.values(config.environments).map((e) => ({ name: e.name, ssh: e.ssh, path: e.path, port: e.port || '', php: e.php, console: e.console, exclude_tables: e.exclude_tables || null, default: e.name === def, is_default: e.name === config.default })),
     exclude_tables: config.exclude_tables,
     after_pull: config.after_pull.map((a) => a.join(' ')),
+    admin: config.admin ? config.admin.username : null,
     checkouts,
     snapshots: snaps,
     snapshot_error: snapError,

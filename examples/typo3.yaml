@@ -48,8 +48,15 @@ worktree_env:
 
 # TYPO3 commands run in the checkout after a pull, through lerd php.
 after_pull:
+  - database:updateschema
   - extension:setup
   - cache:flush
+
+# A backend admin created after every pull (left alone when it exists).
+# Without a password here, the plugin keeps one in .env as
+# TYPO3_LOCAL_ADMIN_PASSWORD, making one up the first time.
+admin:
+  username: admin
 
 # Optional: the tracked file lerd's TYPO3 wiring writes into.
 # settings: config/system/settings.php
