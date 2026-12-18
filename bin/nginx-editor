@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 // The "editor" `lerd nginx edit` opens for the plugin: it puts the plugin's
-// marked block into the override file lerd hands it and leaves the rest alone.
+// marked blocks into the override file lerd hands it and leaves the rest alone.
 const fs = require('node:fs');
-const { merge } = require('../lib/nginx');
+const { mergeAll } = require('../lib/nginx');
 
 const file = process.argv[2];
-const wanted = process.env.LERD_TYPO3_NGINX_BLOCK;
-if (!file || !wanted) process.exit(1);
-fs.writeFileSync(file, merge(fs.readFileSync(file, 'utf8'), wanted));
+let blocks = [];
+try {
+  blocks = JSON.parse(process.env.LERD_TYPO3_NGINX_BLOCKS || '[]');
+} catch {}
+if (process.env.LERD_TYPO3_NGINX_BLOCK) blocks.push(process.env.LERD_TYPO3_NGINX_BLOCK);
+if (!file || !blocks.length) process.exit(1);
+fs.writeFileSync(file, mergeAll(fs.readFileSync(file, 'utf8'), blocks));

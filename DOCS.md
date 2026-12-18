@@ -96,6 +96,20 @@ TYPO3 takes the first variant whose condition holds, and it caches site configur
 
 Every checkout's row in the tab, `lerd typo3:list` and `lerd typo3:env` show which base each site gets there, read from its `config.yaml` and its `.env` the way TYPO3 would: **ok** when it is a domain lerd serves for that checkout, **other checkout** when a worktree still points at the main one (or the other way round), and **wrong** when it lands on the live site or a key is missing. The check understands `getenv()`, `applicationContext` (from `TYPO3_CONTEXT` in `.env`), `==`, `!=`, `and`, `or` and `not`; a condition beyond that is named rather than guessed.
 
+
+## TYPO3 backend on TYPO3 12
+
+TYPO3 up to 12 has its own backend entry point, `public/typo3/index.php`, which Apache reaches through TYPO3's `.htaccess`. Lerd's nginx hands every path that is not a file to `/index.php`, the frontend, so `/typo3/login` answers 404. Whenever `public/typo3/index.php` exists (the `web-dir` from `composer.json` is respected), `lerd typo3:env`, **Write .env** and a new worktree add this marked block to the checkout's local nginx override (lerd's `custom.d`, never committed) through `lerd nginx edit`:
+
+```nginx
+location = /typo3 { absolute_redirect off; return 301 /typo3/$is_args$args; }
+location /typo3/ {
+    absolute_redirect off;
+    try_files $uri /typo3/index.php$is_args$args;
+}
+```
+
+If the override already has a `location /typo3/` you wrote yourself, the plugin leaves it alone. TYPO3 13 routes the backend through `/index.php` and needs nothing.
 ## Vite
 
 Lerd runs Vite's dev server as a worker on this machine and serves it on the checkout's own domain under `/@lerd-vite/`: HTTPS with the site's certificate, the hot-reload websocket on the same address, a port of its own for every worktree, and the origin, allowed hosts and CORS set by lerd, without touching `vite.config.js`. It does that for any host worker that starts Vite. Lerd's TYPO3 definition has none, so the project declares it in `.lerd.yaml` and commits it:

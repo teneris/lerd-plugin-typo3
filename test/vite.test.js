@@ -74,3 +74,39 @@ test('the nginx editor lerd opens merges into the file it is given', () => {
   assert.equal(r.status, 0, String(r.stderr));
   assert.equal(fs.readFileSync(file, 'utf8'), '# mine\n\n' + n.block() + '\n');
 });
+
+test('TYPO3 up to 12 gets the backend block, unless the user wrote a /typo3/ location', () => {
+  const n = require('../lib/nginx');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lerd-typo3-be-'));
+  const checkout = { path: dir };
+  assert.equal(n.needsBackend(dir), false);
+  assert.deepEqual(n.wantedFor(checkout, '', { subdomain: 'vite' }), [n.block('vite')]);
+  fs.mkdirSync(path.join(dir, 'public', 'typo3'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'public', 'typo3', 'index.php'), '<?php');
+  assert.equal(n.needsBackend(dir), true);
+  assert.deepEqual(n.wantedFor(checkout, '', null), [n.backendBlock()]);
+  // Already merged: still wanted (ensure skips it as present), never doubled.
+  const both = n.mergeAll('', [n.backendBlock(), n.block()]);
+  assert.equal(n.ownBackend(both), false);
+  assert.equal(n.mergeAll(both, [n.backendBlock(), n.block()]), both);
+  // The user's own rule wins.
+  assert.equal(n.ownBackend('location /typo3/ {\n try_files $uri /typo3/index.php;\n}\n'), true);
+  assert.deepEqual(n.wantedFor(checkout, 'location /typo3/ { }', null), []);
+  // A custom web-dir from composer.json.
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lerd-typo3-be-'));
+  fs.writeFileSync(path.join(other, 'composer.json'), JSON.stringify({ extra: { 'typo3/cms': { 'web-dir': 'web' } } }));
+  fs.mkdirSync(path.join(other, 'web', 'typo3'), { recursive: true });
+  fs.writeFileSync(path.join(other, 'web', 'typo3', 'index.php'), '<?php');
+  assert.equal(n.needsBackend(other), true);
+});
+
+test('the nginx editor takes several blocks at once', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lerd-typo3-ngx-'));
+  const file = path.join(dir, 'o.conf');
+  fs.writeFileSync(file, '');
+  const n = require('../lib/nginx');
+  const blocks = [n.backendBlock(), n.block()];
+  const r = require('node:child_process').spawnSync(path.join(__dirname, '../bin/nginx-editor'), [file], { env: { ...process.env, LERD_TYPO3_NGINX_BLOCKS: JSON.stringify(blocks) } });
+  assert.equal(r.status, 0, String(r.stderr));
+  assert.equal(fs.readFileSync(file, 'utf8'), n.backendBlock() + '\n\n' + n.block() + '\n');
+});
