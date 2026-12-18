@@ -35,6 +35,7 @@ lerd typo3:files                    # copy its fileadmin
 - `lerd typo3:pull [environment]` dumps the server's database, imports it after a `before-typo3-pull` snapshot, writes `.env` and runs `after_pull` (by default `database:updateschema`, `extension:setup` and `cache:flush`) and, with `admin:` in the config, creates a backend admin with `backend:createadmin`, leaving one that exists alone. Its password is `admin.password`, or `TYPO3_LOCAL_ADMIN_PASSWORD` in `.env`, which the plugin fills with a new one the first time. `--no-after` skips all of that. `lerd db:restore before-typo3-pull` undoes a pull. Ctrl+C stops it the same way the tab's **Stop** does.
 - `lerd typo3:files [environment]` copies the server's user files into this checkout with rsync: the folders under `files:` (by default `public/fileadmin`), leaving out `exclude_files:` (by default `_processed_/` and `_temp_/`, which TYPO3 makes again). It only goes from the server to you, and deletes nothing, here or there. A folder that is a symlink on the server, like Deployer's `shared/fileadmin`, is followed. Each folder must be ignored by git, and files git tracks inside it anyway (like `fileadmin/.htaccess`) are left as committed. A second run copies only what changed, and one that was stopped goes on where it stopped. Needs rsync 3 here (macOS ships an older one: `brew install rsync`, found in `/opt/homebrew/bin` too) and rsync on the server. Environments can have their own `files:` and `exclude_files:`.
 - `lerd typo3:env` writes the `env` values into this checkout's `.env`. `--all` does the main checkout and every worktree. `--restore-settings` puts back `config/system/settings.php` when lerd changed it.
+- `lerd typo3:doctor` checks what the checkout needs from this machine, see [Doctor](#doctor). `--fix` fixes what can be fixed here.
 - `lerd typo3:list` shows the environments, the excluded tables and each checkout's URL, database and `.env` values (secrets masked).
 
 ## The TYPO3 tab
@@ -76,6 +77,7 @@ Nothing is written on the server. SSH runs with `BatchMode`, so your key must be
 | `{{db_user}}`, `{{db_password}}` | `root`/`lerd` (`postgres`/`lerd`) | same |
 | `{{db_service}}` | the Lerd database service | same |
 | `{{vite_url}}` | `https://vite.site.test/` | `https://vite.feature-x.site.test/` |
+| `{{gfx_path}}` | where TYPO3's `processor_path` should point on this machine: Homebrew's bin (`/opt/homebrew/bin/` or `/usr/local/bin/`) with native PHP, `/usr/bin/` in Lerd's PHP image | same |
 
 `database:` in the config overrides `name`, `host`, `port`, `user` or `password`.
 
@@ -110,6 +112,41 @@ location /typo3/ {
 ```
 
 If the override already has a `location /typo3/` you wrote yourself, the plugin leaves it alone. TYPO3 13 routes the backend through `/index.php` and needs nothing.
+
+## Doctor
+
+`lerd typo3:doctor`, or **Check setup** in the tab, checks a checkout the way the site's own PHP sees it:
+
+| Check | Why |
+|---|---|
+| PHP runtime | native (PHP on the Mac) or container (Lerd's image) decides most of the rest |
+| `memory_limit` | Lerd's PHP has no php.ini of its own, so 128M; TYPO3's cache rebuild and image processing need more |
+| ImageMagick, Ghostscript | Lerd's image ships both in `/usr/bin/`; native PHP needs Homebrew's |
+| Ghostscript for ImageMagick | Lerd's native PHP-FPM runs with launchd's PATH (`/usr/bin:/bin:/usr/sbin:/sbin`), so ImageMagick's bare `gs` for PDF and AI is not found, and TYPO3 says "Image generation failed" |
+| PDF preview | renders TYPO3's install tool test PDF with that PATH |
+| TYPO3 `processor_path` | the folder the project sets (`additional.php` over `settings.php`, a `getenv()` read from `.env`) has `convert` (`gm` for GraphicsMagick) |
+| Backend URL `/typo3/` | the nginx rule TYPO3 up to 12 needs |
+| `settings.php` | local changes that should not be committed |
+
+`lerd typo3:doctor --fix`, or **Fix setup**, then:
+
+- installs ImageMagick and Ghostscript with Homebrew when native PHP lacks them,
+- replaces the bare `gs` in the `delegates.xml` ImageMagick reads (its `CONFIGURE_PATH`, inside Homebrew's Cellar) with Ghostscript's full path, keeping a `.lerd-typo3.bak` beside it. A `brew upgrade imagemagick` brings a fresh file, so run it again after one,
+- sets `memory_limit = 512M` in `lerd php:ini shared`, which applies it to every PHP version,
+- adds the `/typo3/` rule.
+
+It never changes a committed file. A `processor_path` that points at the wrong folder is the project's to change; the doctor says how. Projects whose `processor_path` is fixed to `/usr/bin/` can read it from the environment instead, which leaves servers as they are:
+
+```php
+'processor_path' => getenv('TYPO3_GFX_PROCESSOR_PATH') ?: '/usr/bin/',
+'processor_path_lzw' => getenv('TYPO3_GFX_PROCESSOR_PATH') ?: '/usr/bin/',
+```
+
+with this under `env:` in `.lerd/typo3.yaml`, right on every machine:
+
+```yaml
+  TYPO3_GFX_PROCESSOR_PATH: "{{gfx_path}}"
+```
 ## Vite
 
 Lerd runs Vite's dev server as a worker on this machine and serves it on the checkout's own domain under `/@lerd-vite/`: HTTPS with the site's certificate, the hot-reload websocket on the same address, a port of its own for every worktree, and the origin, allowed hosts and CORS set by lerd, without touching `vite.config.js`. It does that for any host worker that starts Vite. Lerd's TYPO3 definition has none, so the project declares it in `.lerd.yaml` and commits it:

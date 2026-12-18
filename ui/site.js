@@ -559,6 +559,12 @@ for (const b of document.querySelectorAll('[data-cmd]')) {
   });
 }
 
+$('doctor').addEventListener('click', () => act('Check setup', { action: 'doctor' }));
+$('doctor-fix').addEventListener('click', async () => {
+  if (!(await confirmDialog('Fix setup?', 'Installs ImageMagick and Ghostscript with Homebrew when native PHP lacks them, points ImageMagick at Ghostscript\'s full path, sets memory_limit in lerd php:ini shared and adds the /typo3/ nginx rule. Nothing committed is touched.', 'Fix setup'))) return;
+  act('Fix setup', { action: 'doctor', fix: true });
+});
+
 $('write-env').addEventListener('click', () => act('Write .env', { action: 'env', all: true, restore_settings: $('restore-settings').checked }));
 
 // ---- snapshots ----

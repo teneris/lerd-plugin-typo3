@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+// The "editor" `lerd php:ini shared` opens for the plugin: it sets one key in
+// the file lerd hands it and leaves the rest alone. lerd then applies it.
+const fs = require('node:fs');
+const { iniSet } = require('../lib/doctor');
+
+const file = process.argv[2];
+const set = process.env.LERD_TYPO3_INI_SET || '';
+const i = set.indexOf('=');
+if (!file || i < 1) process.exit(1);
+let text = '';
+try {
+  text = fs.readFileSync(file, 'utf8');
+} catch {}
+fs.writeFileSync(file, iniSet(text, set.slice(0, i), set.slice(i + 1)));

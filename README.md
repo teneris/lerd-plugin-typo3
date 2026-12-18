@@ -33,11 +33,11 @@ Every TYPO3 site gets a **TYPO3** tab in the dashboard: environments as cards wi
 
 ## What it adds to Lerd
 
-- Commands `typo3:pull`, `typo3:files`, `typo3:env`, `typo3:list`
+- Commands `typo3:pull`, `typo3:files`, `typo3:env`, `typo3:doctor`, `typo3:list`
 - A **TYPO3** site tab, shown on sites whose framework is TYPO3, with API endpoints behind it (`state`, `check`, `run`, loopback only, and `live`, a terminal endpoint the tab reads the pull's progress from)
 - Site commands **Pull TYPO3 database**, **Pull TYPO3 files** and **Write TYPO3 .env**
 - A `worktree.added` hook that writes the new worktree's `.env`
-- MCP tools `typo3_list`, `typo3_pull` and `typo3_files`, with a skill
+- MCP tools `typo3_list`, `typo3_pull`, `typo3_files` and `typo3_doctor`, with a skill
 
 ## What it does
 
@@ -47,13 +47,14 @@ Every TYPO3 site gets a **TYPO3** tab in the dashboard: environments as cards wi
 - On TYPO3 up to 12, sends `/typo3/` to the backend's own entry point (`typo3/index.php`) through the same local nginx override, so the backend login works under Lerd's nginx as it did with TYPO3's `.htaccess`.
 - With `vite: true`, serves the Vite dev server lerd runs as a worker on `vite.<checkout domain>` through a local nginx rule (lerd's own override, never committed), so TYPO3's `vite_asset_collector` reaches it in every worktree without a patch, and shows per checkout whether it is wired up.
 - Copies the `files:` folders with rsync, one way, without `--delete`, leaving out `_processed_/` and `_temp_/` and every file git tracks, and only into folders git ignores.
+- `typo3:doctor` checks memory_limit, ImageMagick and Ghostscript as the site's PHP runs them (native PHP on a Mac included), TYPO3's processor_path, the `/typo3/` rule and settings.php; `--fix` installs what is missing with Homebrew, points ImageMagick at Ghostscript's full path, sets memory_limit and adds the rule.
 - Writes the configured keys into `.env` of the main checkout and of each worktree, with the checkout's own domain, URL and database. A worktree without `.env` gets a copy of the main one first.
 - Refuses to write `.env` unless git ignores it, and puts back the tracked `config/system/settings.php` lerd changed, only when asked and only when lerd's backup equals the committed file.
 
 ## What it reads, changes and sends
 
 - **Reads**: `.lerd/typo3.yaml` and `.env` in the project, git's status of `.env` and the settings file, and the site list and services from Lerd's API. On the server it runs `typo3 list`, then either `typo3 database:export` or a short PHP script that loads TYPO3's configuration and prints only the default connection's driver, host, port, database, user, password and socket, plus `SHOW TABLES` and `mysqldump`; for files, `command -v rsync`, a check that the folders exist, and rsync sending them. Nothing is written on the server.
-- **Changes**: `.lerd/typo3.yaml` when you edit environments or the config in the tab; the checkout's Lerd database (after a snapshot, or a snapshot you restore from the tab), its `.env`, with `--restore-settings` its tracked settings file back to the committed version, a temporary dump in the plugin's data folder that is deleted after the import, the `files:` folders a files pull copies into, and marked blocks in each checkout's local nginx override, through `lerd nginx edit`: on TYPO3 up to 12 one that sends `/typo3/` to the backend entry point, with `vite: true` one for the Vite subdomain.
+- **Changes**: `.lerd/typo3.yaml` when you edit environments or the config in the tab; the checkout's Lerd database (after a snapshot, or a snapshot you restore from the tab), its `.env`, with `--restore-settings` its tracked settings file back to the committed version, a temporary dump in the plugin's data folder that is deleted after the import, the `files:` folders a files pull copies into, with `typo3:doctor --fix` Homebrew's ImageMagick and Ghostscript, the `delegates.xml` ImageMagick reads (backup beside it) and `memory_limit` in `lerd php:ini shared`, and marked blocks in each checkout's local nginx override, through `lerd nginx edit`: on TYPO3 up to 12 one that sends `/typo3/` to the backend entry point, with `vite: true` one for the Vite subdomain.
 - **Sends**: nothing, except the SSH connections to the servers you list. The database password from the server reaches the dump on ssh's input, never a command line, and is not stored.
 
 ## Requirements

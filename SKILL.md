@@ -9,4 +9,6 @@ Use `typo3_list` first: it shows the site's environments from `.lerd/typo3.yaml`
 
 `typo3_files` copies the server's user files (`files:` in the config, `public/fileadmin` by default) into the checkout with rsync. It never deletes and leaves files git tracks alone, so it is safe to run again; it needs rsync 3 here (`brew install rsync` on macOS) and rsync on the server.
 
+`typo3_doctor` checks the checkout's machine setup: memory_limit, ImageMagick and Ghostscript as the site's PHP runs them, TYPO3's processor_path, the /typo3/ nginx rule and settings.php. Run it first when image processing, PDF previews or the backend URL fail. `fix: true` installs ImageMagick/Ghostscript with Homebrew and changes local files outside the project, so ask before using it.
+
 When SSH fails, ask the user to load their key into the agent (`ssh-add`) and to connect once by hand so the host is in `known_hosts`; never work around host key checks. When the site has no `.lerd/typo3.yaml`, point the user at the plugin's documentation rather than writing server details yourself.

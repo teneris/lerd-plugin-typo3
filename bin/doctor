@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+// lerd typo3:doctor [--fix] [--site name] [--branch worktree]
+// Checks what this checkout needs from the machine: memory_limit, ImageMagick
+// and Ghostscript as the site's PHP runs them, TYPO3's processor_path, the
+// /typo3/ nginx rule and settings.php. --fix fixes what stays on this machine.
+const { parseArgs, mcpInput } = require('../lib/args');
+const { load } = require('../lib/config');
+const { resolveCheckout } = require('../lib/checkout');
+const { context } = require('../lib/ops');
+const doctor = require('../lib/doctor');
+
+const MARK = { ok: '✓', warn: '⚠', bad: '✗' };
+
+function print(items) {
+  for (const i of items) console.log(`${MARK[i.status] || '·'} ${i.label}: ${i.note}${i.status === 'bad' && i.fix ? `\n    fix: ${i.fix}` : ''}`);
+}
+
+(async () => {
+  const input = mcpInput();
+  const opts = input || parseArgs(process.argv.slice(2), ['fix']);
+  const ctx = await context();
+  const checkout = resolveCheckout(ctx.sites, {
+    siteName: (input && input.site) || opts.site || (process.env.LERD_SURFACE === 'cli' ? '' : process.env.LERD_SITE),
+    branch: (input && input.branch) || opts.branch || process.env.LERD_BRANCH,
+    cwd: process.cwd(),
+  });
+  const config = load(checkout.path) || load(checkout.site.path);
+  console.log(`TYPO3 doctor for ${checkout.site.name}${checkout.branch ? ` (${checkout.branch})` : ''}, ${checkout.path}`);
+  if (opts.fix) {
+    const done = doctor.fix(checkout, config);
+    if (!done.length) console.log('nothing to fix here');
+    console.log('');
+  }
+  const items = doctor.checks(checkout, config);
+  print(items);
+  const bad = items.filter((i) => i.status === 'bad');
+  if (bad.length && !opts.fix && bad.some((i) => i.fix)) console.log('\nRun lerd typo3:doctor --fix to fix what can be fixed on this machine.');
+  if (bad.length) process.exit(1);
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});
