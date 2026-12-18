@@ -14,7 +14,7 @@ const git = require('../lib/git');
 const snapshots = require('../lib/snapshots');
 const { context, createAdmin } = require('../lib/ops');
 const siteConfig = require('../lib/sites');
-const { lerdOutput } = require('../lib/lerd');
+const { lerdOutput, TYPO3 } = require('../lib/lerd');
 
 function runBin(cmd, args) {
   const r = spawnSync(path.join(process.env.LERD_PLUGIN_DIR, 'bin', cmd), args, {
@@ -232,11 +232,11 @@ async function run(checkout, ctx, body) {
         return { ok: false, log: e.message };
       }
     }
-    const r = lerdOutput(['php', 'vendor/bin/typo3', ...command.split(' '), '-n'], checkout.path);
+    const r = lerdOutput([...TYPO3, ...command.split(' '), '-n'], checkout.path);
     const out = `${r.stdout}${r.stderr}`.trim();
     // A failure without a word from TYPO3 still says how lerd ended.
-    const why = r.status === 0 ? '' : `\n(lerd php ended with ${r.signal ? `signal ${r.signal}` : `exit code ${r.status}`} in ${checkout.path}${out ? '' : ', without output; run the same in a terminal there: lerd php vendor/bin/typo3 ' + command})`;
-    return { ok: r.status === 0, log: `$ lerd php vendor/bin/typo3 ${command} -n\n${out}${why}`.trim() };
+    const why = r.status === 0 ? '' : `\n(lerd php ended with ${r.signal ? `signal ${r.signal}` : `exit code ${r.status}`} in ${checkout.path}${out ? '' : ', without output; run the same in a terminal there: lerd php -d display_errors=stderr vendor/bin/typo3 ' + command})`;
+    return { ok: r.status === 0, log: `$ typo3 ${command}\n${out}${why}`.trim() };
   }
   if (body.action === 'env') {
     return runBin('env', ['--site', checkout.site.name, ...(body.all ? ['--all'] : checkout.branch ? ['--branch', checkout.branch] : []), ...(body.restore_settings ? ['--restore-settings'] : [])]);
