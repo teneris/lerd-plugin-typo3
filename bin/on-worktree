@@ -15,7 +15,7 @@ const { context, writeEnv } = require('../lib/ops');
   if (!config) return; // not a project that uses this plugin
   const checkout = co.findWorktree(site, payload.worktree || '');
   if (!checkout) return console.error(`worktree ${payload.worktree} of ${site.name} not found`);
-  writeEnv(checkout, load(checkout.path) || config, ctx);
+  writeEnv(checkout, load(checkout.path) || config, ctx, { flush: true });
 })().catch((e) => {
   console.error(e.message);
   process.exit(1);

@@ -519,6 +519,8 @@ function renderCheckouts() {
     if (c.error) pills.push(pill('config error', 'bad'));
     else if (!c.env_safe) pills.push(pill('.env not ignored by git', 'bad'));
     else if (!c.env_file) pills.push(pill('no .env yet', 'warn'));
+    const off = (c.sites || []).filter((s) => s.status !== 'ok').length;
+    if (off) pills.push(pill(`${off} site base${off === 1 ? '' : 's'} off`, 'bad'));
     if (c.settings === 'lerd') pills.push(pill('settings.php changed by lerd', 'warn'));
     if (c.settings === 'other') pills.push(pill('settings.php has local changes', 'warn'));
     const lines = Object.entries(c.env).map(([k, v]) => `${k}=${v}`).join('\n');
@@ -528,10 +530,28 @@ function renderCheckouts() {
         el('span', { class: 'title', text: c.branch || 'main' }),
         el('a', { class: 'sub lerd-mono', href: c.url, target: '_blank', rel: 'noopener', text: c.url }),
         el('span', { class: 'sub lerd-muted' }, 'database ', el('span', { class: 'lerd-mono', text: c.database })),
+        ...(c.sites || []).map((s) => el('span', { class: 'sub site-row' },
+          el('span', { class: 'lerd-muted', text: `site ${s.id} →` }),
+          s.url ? el('span', { class: 'lerd-mono', text: s.url }) : null,
+          pill(s.status === 'ok' ? 'ok' : s.status === 'warn' ? 'other checkout' : 'wrong', s.status === 'ok' ? 'ok' : s.status === 'warn' ? 'warn' : 'bad'),
+          s.note ? el('span', { class: 'lerd-muted', text: s.note }) : null,
+          s.from ? el('span', { class: 'lerd-muted', title: s.file || '', text: `(${s.from})` }) : null)),
         c.error ? el('span', { class: 'sub lerd-muted', text: c.error }) : null,
         lines ? el('details', { class: 'sub' }, el('summary', { text: `.env: ${Object.keys(c.env).length} keys` }), el('pre', { class: 'lerd-mono', text: lines })) : null),
       el('span', { class: 'pills' }, ...pills));
   }));
+}
+
+// ---- TYPO3 commands ----
+
+const CMD_CONFIRM = { upgrade: 'Upgrade wizards change the database. A snapshot first (lerd db:snapshot) lets you go back.' };
+
+for (const b of document.querySelectorAll('[data-cmd]')) {
+  b.addEventListener('click', async () => {
+    const cmd = b.dataset.cmd;
+    if (CMD_CONFIRM[cmd] && !(await confirmDialog(`${b.textContent}?`, CMD_CONFIRM[cmd], b.textContent))) return;
+    act(b.textContent, { action: 'console', command: cmd });
+  });
 }
 
 $('write-env').addEventListener('click', () => act('Write .env', { action: 'env', all: true, restore_settings: $('restore-settings').checked }));
@@ -572,6 +592,8 @@ function render() {
   renderDb();
   renderCheckouts();
   renderSnapshots();
+  const here = state.checkouts.find((c) => c.current);
+  $('cmd-where').textContent = here && here.branch ? here.branch : 'main';
 }
 
 async function load() {

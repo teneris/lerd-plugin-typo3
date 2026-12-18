@@ -12,7 +12,9 @@ const configedit = require('../lib/configedit');
 const co = require('../lib/checkout');
 const git = require('../lib/git');
 const snapshots = require('../lib/snapshots');
-const { context } = require('../lib/ops');
+const { context, createAdmin } = require('../lib/ops');
+const siteConfig = require('../lib/sites');
+const { lerdOutput } = require('../lib/lerd');
 
 function runBin(cmd, args) {
   const r = spawnSync(path.join(process.env.LERD_PLUGIN_DIR, 'bin', cmd), args, {
@@ -43,7 +45,8 @@ async function state(checkout, ctx) {
   try {
     def = pickEnvironment(config).name;
   } catch {}
-  const checkouts = co.checkoutsOf(checkout.site).map((c) => {
+  const all = co.checkoutsOf(checkout.site);
+  const checkouts = all.map((c) => {
     const database = co.databaseName(c, config);
     let env = {};
     let error = null;
@@ -63,6 +66,13 @@ async function state(checkout, ctx) {
       env_file: fs.existsSync(path.join(c.path, '.env')),
       env_safe: git.safeToWrite(c.path, '.env'),
       settings: git.settingsState(c.path, config.settings),
+      sites: (() => {
+        try {
+          return siteConfig.check(c, all);
+        } catch (e) {
+          return [{ id: 'config/sites', url: '', status: 'bad', note: e.message }];
+        }
+      })(),
     };
   });
   const database = co.databaseName(checkout, config);
@@ -186,6 +196,17 @@ function editEnvironment(checkout, body) {
   return saveConfig(checkout, next);
 }
 
+// The TYPO3 commands the tab offers for the checkout it shows, the same ones
+// lerd's TYPO3 quick commands run for the main checkout, in a worktree too.
+const CONSOLE = {
+  flush: 'cache:flush',
+  warmup: 'cache:warmup',
+  'extension-setup': 'extension:setup',
+  updateschema: 'database:updateschema',
+  upgrade: 'upgrade:run',
+  admin: 'admin',
+};
+
 async function run(checkout, ctx, body) {
   if (body.action === 'save-config') return saveConfig(checkout, body.content);
   if (body.action === 'save-env' || body.action === 'remove-env') return editEnvironment(checkout, body);
@@ -199,6 +220,20 @@ async function run(checkout, ctx, body) {
   if (body.action === 'pull-files') {
     if (typeof body.env !== 'string' || !/^[\w-]+$/.test(body.env)) throw new Error('pick an environment');
     return runBin('files', [body.env, ...where]);
+  }
+  if (body.action === 'console') {
+    const command = CONSOLE[body.command];
+    if (!command) throw new Error('unknown TYPO3 command');
+    if (command === 'admin') {
+      const config = load(checkout.path) || load(checkout.site.path);
+      try {
+        return { ok: true, log: createAdmin(checkout, (config && config.admin) || { username: 'admin' }) };
+      } catch (e) {
+        return { ok: false, log: e.message };
+      }
+    }
+    const r = lerdOutput(['php', 'vendor/bin/typo3', ...command.split(' '), '-n'], checkout.path);
+    return { ok: r.status === 0, log: `$ typo3 ${command}\n${r.stdout}${r.stderr}`.trim() };
   }
   if (body.action === 'env') {
     return runBin('env', ['--site', checkout.site.name, ...(body.all ? ['--all'] : checkout.branch ? ['--branch', checkout.branch] : []), ...(body.restore_settings ? ['--restore-settings'] : [])]);

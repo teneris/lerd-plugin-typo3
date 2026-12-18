@@ -21,7 +21,7 @@ const { context, writeEnv, needConfig } = require('../lib/ops');
   for (const c of targets) {
     try {
       const config = needConfig(load(c.path) || load(c.site.path), c);
-      writeEnv(c, config, ctx, { restoreSettings: !!opts['restore-settings'] });
+      writeEnv(c, config, ctx, { restoreSettings: !!opts['restore-settings'], flush: true });
     } catch (e) {
       failed++;
       console.error(e.message);

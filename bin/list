@@ -33,7 +33,7 @@ const { context, needConfig } = require('../lib/ops');
       const conn = co.connection(service, ctx.services, ctx.runtime, config.database);
       const env = co.envValues(c, config, co.placeholders(c, database, conn, service));
       for (const k of Object.keys(env)) if (/PASS|SECRET|KEY|TOKEN/i.test(k)) env[k] = '***';
-      return { branch: c.branch || '(main)', path: c.path, url: co.checkoutUrl(c), database, env };
+      return { branch: c.branch || '(main)', path: c.path, url: co.checkoutUrl(c), database, env, sites: require('../lib/sites').check(c, co.checkoutsOf(checkout.site)) };
     }),
   };
   if (process.env.LERD_SURFACE === 'mcp') return console.log(JSON.stringify(out));
@@ -45,6 +45,7 @@ const { context, needConfig } = require('../lib/ops');
   for (const c of out.checkouts) {
     console.log(`\n${c.branch}  ${c.url}  database ${c.database}`);
     for (const [k, v] of Object.entries(c.env)) console.log(`  ${k}=${v}`);
+    for (const s of c.sites) console.log(`  site ${s.id} → ${s.url || '(none)'} ${s.status === 'ok' ? 'ok' : `! ${s.note}`}`);
   }
 })().catch((e) => {
   console.error(e.message);

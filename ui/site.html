@@ -38,6 +38,8 @@
     .list .title { font-weight: 500; overflow-wrap: anywhere; }
     .list .sub { font-size: 12px; overflow-wrap: anywhere; }
     .list .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cmds { flex-wrap: wrap; gap: 6px; }
+    .site-row { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
     details pre { margin: 6px 0 0; white-space: pre-wrap; }
     pre.log { white-space: pre-wrap; margin: 0; max-height: 360px; overflow: auto; }
 
@@ -108,6 +110,18 @@
           <span class="sub" id="files-warn" hidden></span>
         </span>
         <button class="primary" id="pull-files"><svg class="i"><use href="#i-down"/></svg> Pull files</button>
+      </div>
+    </section>
+
+    <section>
+      <span class="lerd-label">TYPO3 commands on <span id="cmd-where" class="lerd-mono"></span></span>
+      <div class="lerd-toolbar cmds">
+        <button data-cmd="flush">Flush caches</button>
+        <button data-cmd="warmup">Warm up caches</button>
+        <button data-cmd="updateschema">Update schema</button>
+        <button data-cmd="extension-setup">Set up extensions</button>
+        <button data-cmd="upgrade">Run upgrade wizards</button>
+        <button data-cmd="admin">Create admin</button>
       </div>
     </section>
 

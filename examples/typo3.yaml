@@ -61,6 +61,7 @@ after_pull:
   - database:updateschema
   - extension:setup
   - cache:flush
+  # - cache:warmup     # what lerd run warmup does, if the first page load should be fast
 
 # A backend admin created after every pull (left alone when it exists).
 # Without a password here, the plugin keeps one in .env as
