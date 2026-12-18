@@ -52,7 +52,8 @@ The site's **Commands** menu has **Pull TYPO3 database** and **Write TYPO3 .env*
 
 1. If the server has typo3-console, it runs `typo3 database:export -e <table> ...` there, with your excluded tables.
 2. Otherwise it boots just TYPO3's configuration on the server (settings.php, additional.php and the `.env` behind it) to read the default connection, and dumps with `mysqldump` or `pg_dump`. The password goes over ssh's input, never on a command line. Excluded tables come down as empty tables.
-3. The dump goes to the plugin's data folder, is imported into the checkout's Lerd database after a snapshot, and is deleted.
+3. Export and download are one streamed step: the server packs the dump with zstd, pigz or `gzip -1` while it exports, and the tab shows the SQL written and the bytes received so far. A failing export inside that stream fails the step instead of leaving a short dump.
+4. The dump goes to the plugin's data folder, is imported into the checkout's Lerd database after a snapshot, and is deleted.
 
 Nothing is written on the server. SSH runs with `BatchMode`, so your key must be loaded in the agent (`ssh-add`) and the host must already be in `known_hosts`: connect once by hand.
 

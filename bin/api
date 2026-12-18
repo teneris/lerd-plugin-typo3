@@ -101,7 +101,8 @@ async function check(checkout, envName) {
   if (!config) throw new Error(`no ${FILE}`);
   const env = pickEnvironment(config, envName);
   try {
-    return { state: 'ok', console: remote.hasConsoleExport(env) };
+    const p = remote.probe(env);
+    return { state: 'ok', console: p.console, compressor: p.compressor };
   } catch (e) {
     return { state: 'bad', error: e.message };
   }

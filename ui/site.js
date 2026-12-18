@@ -140,6 +140,7 @@ function renderEnvDetail() {
   const rows = [
     ['Status', el('span', { class: 'dot ' + (h.state || ''), text: healthLabel(h) })],
     ['Dump with', h.state === 'ok' ? el('span', { text: h.console ? 'typo3 database:export' : 'mysqldump, with TYPO3\'s own connection settings' }) : el('span', { class: 'lerd-muted', text: 'unknown until connected' })],
+    ['Packed with', h.state === 'ok' ? el('span', { text: h.compressor === 'none' ? 'nothing, the server has no gzip or zstd' : h.compressor }) : el('span', { class: 'lerd-muted', text: 'unknown until connected' })],
     ['Left out', el('span', { class: 'lerd-mono', text: (env.exclude_tables || state.exclude_tables).join(', ') || 'nothing' })],
   ];
   if (h.error) rows.push(['Error', el('span', { class: 'lerd-mono', text: h.error })]);

@@ -32,3 +32,36 @@ test('the PHP that reads the connection prints only the connection keys', () => 
   assert.match(r.READ_CONNECTION_PHP, /array_intersect_key/);
   assert.match(r.READ_CONNECTION_PHP, /getAdditionalConfigurationFileLocation/);
 });
+
+test('a packed dump reports a failing export instead of a short file', () => {
+  assert.equal(r.packed('dump', 'none'), 'dump');
+  assert.equal(r.packed('dump', 'gzip'), `{ dump || echo ${r.FAILED} >&2; } | gzip -1 -c`);
+  assert.equal(r.pickCompressor('pigz'), 'pigz');
+  assert.equal(r.pickCompressor('none'), 'none');
+  assert.ok(['zstd', 'gzip'].includes(r.pickCompressor('zstd')));
+});
+
+test('streamTo unpacks on the way and fails on the marker', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lerd-typo3-ssh-'));
+  // An ssh that runs the remote command here.
+  fs.writeFileSync(path.join(dir, 'ssh'), '#!/bin/sh\nfor last; do :; done\nexec sh -c "$last"\n', { mode: 0o755 });
+  const oldPath = process.env.PATH;
+  process.env.PATH = `${dir}:${oldPath}`;
+  try {
+    const file = path.join(dir, 'out.sql');
+    const env2 = { ssh: 'a@b', path: '/' };
+    const sql = 'INSERT INTO pages VALUES (1);\n'.repeat(5000);
+    fs.writeFileSync(path.join(dir, 'dump.sql'), sql);
+    const got = await r.streamTo(env2, { command: r.packed(`cat '${dir}/dump.sql'`, 'gzip'), compressor: 'gzip' }, file);
+    assert.equal(fs.readFileSync(file, 'utf8'), sql);
+    assert.equal(got.written, sql.length);
+    assert.ok(got.received < got.written / 10);
+    await assert.rejects(r.streamTo(env2, { command: r.packed(`echo partial; echo 'Access denied' >&2; false`, 'gzip'), compressor: 'gzip' }, file), /dump on a@b failed: Access denied/);
+    await assert.rejects(r.streamTo(env2, { command: `echo nope >&2; exit 3` }, file), /failed: nope/);
+  } finally {
+    process.env.PATH = oldPath;
+  }
+});

@@ -40,6 +40,7 @@ Every TYPO3 site gets a **TYPO3** tab in the dashboard: environments as cards wi
 
 ## What it does
 
+- Streams the dump: the server exports, packs it with zstd, pigz or `gzip -1` (whatever it has) and sends it while it runs, and it is unpacked here on arrival. ssh's own slower compression stays off.
 - Dumps with typo3-console's `database:export -e …` when the server has it, else reads TYPO3's merged configuration on the server and dumps with `mysqldump` (excluded tables as structure only) or `pg_dump`.
 - Takes a `before-typo3-pull` snapshot and imports with `lerd db:import --fresh`, so `lerd db:restore before-typo3-pull` undoes it. Swaps MariaDB collations MySQL refuses when the site uses Lerd's MySQL.
 - Writes the configured keys into `.env` of the main checkout and of each worktree, with the checkout's own domain, URL and database. A worktree without `.env` gets a copy of the main one first.
