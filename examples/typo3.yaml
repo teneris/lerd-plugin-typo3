@@ -44,6 +44,14 @@ exclude_files:
 # Serve Vite's dev server on vite.<checkout domain>, through a local nginx rule.
 # vite: true
 
+# EXT:solr cores in lerd's Solr service (lerd typo3:solr), each with its
+# schema inside the configset EXT:solr ships. TYPO3 reaches Solr on
+# {{solr_host}}:{{solr_port}}, path /.
+# solr:
+#   cores:
+#     core_de: german/schema.xml
+#     core_en: english/schema.xml
+
 env:
   DATABASE_HOST: "{{db_host}}"
   DATABASE_PORT: "{{db_port}}"

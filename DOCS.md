@@ -35,6 +35,7 @@ lerd typo3:files                    # copy its fileadmin
 - `lerd typo3:pull [environment]` dumps the server's database, imports it after a `before-typo3-pull` snapshot, writes `.env` and runs `after_pull` (by default `database:updateschema`, `extension:setup` and `cache:flush`) and, with `admin:` in the config, creates a backend admin with `backend:createadmin`, leaving one that exists alone. Its password is `admin.password`, or `TYPO3_LOCAL_ADMIN_PASSWORD` in `.env`, which the plugin fills with a new one the first time. `--no-after` skips all of that. `lerd db:restore before-typo3-pull` undoes a pull. Ctrl+C stops it the same way the tab's **Stop** does.
 - `lerd typo3:files [environment]` copies the server's user files into this checkout with rsync: the folders under `files:` (by default `public/fileadmin`), leaving out `exclude_files:` (by default `_processed_/` and `_temp_/`, which TYPO3 makes again). It only goes from the server to you, and deletes nothing, here or there. A folder that is a symlink on the server, like Deployer's `shared/fileadmin`, is followed. Each folder must be ignored by git, and files git tracks inside it anyway (like `fileadmin/.htaccess`) are left as committed. A second run copies only what changed, and one that was stopped goes on where it stopped. Needs rsync 3 here (macOS ships an older one: `brew install rsync`, found in `/opt/homebrew/bin` too) and rsync on the server. Environments can have their own `files:` and `exclude_files:`.
 - `lerd typo3:env` writes the `env` values into this checkout's `.env`. `--all` does the main checkout and every worktree. `--restore-settings` puts back `config/system/settings.php` when lerd changed it.
+- `lerd typo3:solr` sets up the Solr cores `solr:` names, see [Solr](#solr).
 - `lerd typo3:doctor` checks what the checkout needs from this machine, see [Doctor](#doctor). `--fix` fixes what can be fixed here.
 - `lerd typo3:list` shows the environments, the excluded tables and each checkout's URL, database and `.env` values (secrets masked).
 
@@ -77,6 +78,7 @@ Nothing is written on the server. SSH runs with `BatchMode`, so your key must be
 | `{{db_user}}`, `{{db_password}}` | `root`/`lerd` (`postgres`/`lerd`) | same |
 | `{{db_service}}` | the Lerd database service | same |
 | `{{vite_url}}` | `https://vite.site.test/` | `https://vite.feature-x.site.test/` |
+| `{{solr_host}}`, `{{solr_port}}` | where TYPO3 reaches lerd's Solr: `127.0.0.1` and the published port with PHP running natively on macOS, else `lerd-solr` and 8983 | same |
 | `{{gfx_path}}` | where TYPO3's `processor_path` should point on this machine: Homebrew's bin (`/opt/homebrew/bin/` or `/usr/local/bin/`) with native PHP, `/usr/bin/` in Lerd's PHP image | same |
 
 `database:` in the config overrides `name`, `host`, `port`, `user` or `password`.
@@ -126,6 +128,7 @@ If the override already has a `location /typo3/` you wrote yourself, the plugin 
 | PDF preview | renders TYPO3's install tool test PDF with that PATH |
 | TYPO3 `processor_path` | the folder the project sets (`additional.php` over `settings.php`, a `getenv()` read from `.env`) has `convert` (`gm` for GraphicsMagick) |
 | Backend URL `/typo3/` | the nginx rule TYPO3 up to 12 needs |
+| Solr cores | with `solr:` in the config, that Solr answers and has every core |
 | fileadmin Content-Security-Policy | the header TYPO3's `fileadmin/.htaccess` sends for user uploads, which nginx never reads; the install tool reports "missing Content-Security-Policy for this location" without it |
 | `settings.php` | local changes that should not be committed |
 
@@ -134,6 +137,7 @@ If the override already has a `location /typo3/` you wrote yourself, the plugin 
 - installs ImageMagick and Ghostscript with Homebrew when native PHP lacks them,
 - replaces the bare `gs` in the `delegates.xml` ImageMagick reads (its `CONFIGURE_PATH`, inside Homebrew's Cellar) with Ghostscript's full path, keeping a `.lerd-typo3.bak` beside it. A `brew upgrade imagemagick` brings a fresh file, so run it again after one,
 - sets `memory_limit = 512M`, `max_execution_time = 240` and `max_input_vars = 1500`, whichever are too low, in `lerd php:ini shared`, which applies them to every PHP version,
+- runs `lerd typo3:solr` when cores are missing,
 - adds the `/typo3/` rule and the fileadmin Content-Security-Policy (the same headers as TYPO3's `.htaccess`, the PDF one included) to the local nginx override. `lerd typo3:env` and new worktrees add both too; a `Content-Security-Policy` you set yourself in the override is left alone.
 
 It never changes a committed file. A `processor_path` that points at the wrong folder is the project's to change; the doctor says how. Projects whose `processor_path` is fixed to `/usr/bin/` can read it from the environment instead, which leaves servers as they are:
@@ -148,6 +152,39 @@ with this under `env:` in `.lerd/typo3.yaml`, right on every machine:
 ```yaml
   TYPO3_GFX_PROCESSOR_PATH: "{{gfx_path}}"
 ```
+
+## Solr
+
+Lerd's `solr` service starts with one core named after the site and Solr's `_default` configset, which EXT:solr cannot use. With the cores in `.lerd/typo3.yaml`:
+
+```yaml
+solr:
+  cores:
+    core_de: german/schema.xml       # name: schema inside the configset
+    core_swb_de: german/schema.xml
+  # service: solr                    # the site's own Solr service by default
+  # configset: ext_solr_12_1_0       # the one EXT:solr ships by default
+```
+
+`lerd typo3:solr`, or **Set up Solr cores** in the tab, does what DDEV's typo3-solr add-on does, in the service's Solr home (`~/.local/share/lerd/data/solr/data`, lerd mounts it at `/var/solr`):
+
+- copies EXT:solr's configset and `typo3lib/` (the TYPO3 plugin jar) in,
+- puts EXT:solr's `solr.xml` in place, which loads that jar and the modules the configset needs, keeping the old one as `solr.xml.lerd-typo3.bak`,
+- restarts the service when any of that changed, and
+- creates each missing core through Solr's CoreAdmin API with that configset and schema. Cores that exist are left alone, so a second run changes nothing.
+
+The cores belong to the service, so the main checkout and its worktrees share them. Point TYPO3 at them with the placeholders, for example for site configurations reading `%env(SOLR_DE_HOST)%`:
+
+```yaml
+env:
+  SOLR_SCHEME: "http"
+  SOLR_HOST: "{{solr_host}}"
+  SOLR_PORT: "{{solr_port}}"
+  SOLR_PATH: "/"
+  SOLR_DE_CORE: "core_de"
+```
+
+After a database pull, index again from the backend (Search → Index Queue) or with the scheduler task.
 ## Vite
 
 Lerd runs Vite's dev server as a worker on this machine and serves it on the checkout's own domain under `/@lerd-vite/`: HTTPS with the site's certificate, the hot-reload websocket on the same address, a port of its own for every worktree, and the origin, allowed hosts and CORS set by lerd, without touching `vite.config.js`. It does that for any host worker that starts Vite. Lerd's TYPO3 definition has none, so the project declares it in `.lerd.yaml` and commits it:

@@ -559,6 +559,7 @@ for (const b of document.querySelectorAll('[data-cmd]')) {
   });
 }
 
+$('solr').addEventListener('click', () => act('Set up Solr cores', { action: 'solr' }));
 $('doctor').addEventListener('click', () => act('Check setup', { action: 'doctor' }));
 $('doctor-fix').addEventListener('click', async () => {
   if (!(await confirmDialog('Fix setup?', 'Installs ImageMagick and Ghostscript with Homebrew when native PHP lacks them, points ImageMagick at Ghostscript\'s full path, raises memory_limit, max_execution_time and max_input_vars in lerd php:ini shared and adds the /typo3/ and fileadmin CSP nginx rules. Nothing committed is touched.', 'Fix setup'))) return;

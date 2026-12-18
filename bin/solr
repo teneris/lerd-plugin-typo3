@@ -1,0 +1,25 @@
+#!/usr/bin/env node
+// lerd typo3:solr [--site name]
+// Sets up the Solr cores .lerd/typo3.yaml names in the site's lerd Solr
+// service, with EXT:solr's configset, solr.xml and TYPO3 plugin jar.
+const { parseArgs, mcpInput } = require('../lib/args');
+const { load } = require('../lib/config');
+const { resolveCheckout } = require('../lib/checkout');
+const { context, needConfig } = require('../lib/ops');
+const solr = require('../lib/solr');
+
+(async () => {
+  const input = mcpInput();
+  const opts = input || parseArgs(process.argv.slice(2), []);
+  const ctx = await context();
+  const checkout = resolveCheckout(ctx.sites, {
+    siteName: (input && input.site) || opts.site || (process.env.LERD_SURFACE === 'cli' ? '' : process.env.LERD_SITE),
+    branch: (input && input.branch) || opts.branch || process.env.LERD_BRANCH,
+    cwd: process.cwd(),
+  });
+  const config = needConfig(load(checkout.path) || load(checkout.site.path), checkout);
+  await solr.setup(checkout, config, ctx);
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

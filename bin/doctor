@@ -27,11 +27,11 @@ function print(items) {
   const config = load(checkout.path) || load(checkout.site.path);
   console.log(`TYPO3 doctor for ${checkout.site.name}${checkout.branch ? ` (${checkout.branch})` : ''}, ${checkout.path}`);
   if (opts.fix) {
-    const done = doctor.fix(checkout, config);
+    const done = await doctor.fix(checkout, config, ctx);
     if (!done.length) console.log('nothing to fix here');
     console.log('');
   }
-  const items = doctor.checks(checkout, config);
+  const items = await doctor.checks(checkout, config, ctx);
   print(items);
   const bad = items.filter((i) => i.status === 'bad');
   if (bad.length && !opts.fix && bad.some((i) => i.fix)) console.log('\nRun lerd typo3:doctor --fix to fix what can be fixed on this machine.');

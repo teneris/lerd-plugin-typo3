@@ -1,12 +1,12 @@
 api_version: 1
 name: typo3
 lerd: ">=2.0"
-version: 0.15.0
+version: 0.16.0
 description: TYPO3 for Lerd. Pull a server's database without the cache tables and its fileadmin, wire .env to Lerd's database and give every worktree its own base URL
 docs: DOCS.md
 icon: icon.svg
 
-# lerd typo3:pull | files | env | doctor | list
+# lerd typo3:pull | files | env | solr | doctor | list
 commands:
   - name: pull
     usage: "Replace this checkout's database with a server's, after a snapshot, then run database:updateschema, extension:setup, cache:flush and create the local admin: pull [environment] [--no-after] [--site name] [--branch worktree]"
@@ -17,6 +17,9 @@ commands:
   - name: env
     usage: "Write the .env values from .lerd/typo3.yaml into this checkout, or every checkout with --all; --restore-settings puts back the settings.php lerd changed: env [--all] [--restore-settings]"
     run: bin/env
+  - name: solr
+    usage: "Set up the Solr cores .lerd/typo3.yaml names (solr: cores:) in the site's lerd Solr service, with EXT:solr's configset, solr.xml and TYPO3 plugin jar; cores that exist are left alone: solr"
+    run: bin/solr
   - name: doctor
     usage: "Check what this checkout needs from the machine: PHP limits, ImageMagick and Ghostscript as the site's PHP runs them, TYPO3's processor_path, the /typo3/ and fileadmin CSP nginx rules and settings.php; --fix fixes what stays on this machine: doctor [--fix]"
     run: bin/doctor
@@ -78,8 +81,17 @@ mcp:
           branch: {type: string, description: Worktree branch to copy into, instead of the main checkout}
       run: bin/files
       timeout: 10m
+    - name: solr
+      description: "Set up the Solr cores a TYPO3 site's .lerd/typo3.yaml names in its lerd Solr service, with EXT:solr's configset, solr.xml and TYPO3 plugin jar copied into Solr's home and the cores created through Solr's CoreAdmin API. Existing cores are left alone; may restart the Solr service"
+      input_schema:
+        type: object
+        required: [site]
+        properties:
+          site: {type: string, description: lerd site name}
+      run: bin/solr
+      timeout: 5m
     - name: doctor
-      description: "Check a TYPO3 checkout's machine setup under lerd: memory_limit, max_execution_time, max_input_vars, ImageMagick and Ghostscript as the site's PHP runs them (PDF previews included), TYPO3's processor_path, the /typo3/ nginx rule TYPO3 up to 12 needs, fileadmin's Content-Security-Policy, and settings.php changes. With fix, installs ImageMagick/Ghostscript with Homebrew, points ImageMagick at Ghostscript's full path, raises the PHP limits and adds the nginx rules; never touches committed files"
+      description: "Check a TYPO3 checkout's machine setup under lerd: memory_limit, max_execution_time, max_input_vars, ImageMagick and Ghostscript as the site's PHP runs them (PDF previews included), TYPO3's processor_path, the /typo3/ nginx rule TYPO3 up to 12 needs, fileadmin's Content-Security-Policy, the Solr cores, and settings.php changes. With fix, installs ImageMagick/Ghostscript with Homebrew, points ImageMagick at Ghostscript's full path, raises the PHP limits, sets up the Solr cores and adds the nginx rules; never touches committed files"
       input_schema:
         type: object
         required: [site]

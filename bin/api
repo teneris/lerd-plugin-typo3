@@ -51,7 +51,7 @@ async function state(checkout, ctx) {
     let env = {};
     let error = null;
     try {
-      env = mask(co.envValues(c, config, co.placeholders(c, database, co.connection(service, ctx.services, ctx.runtime, config.database), service, config.vite)));
+      env = mask(co.envValues(c, config, co.placeholders(c, database, co.connection(service, ctx.services, ctx.runtime, config.database), service, config.vite, require('../lib/solr').connection(require('../lib/solr').serviceOf(c.site, config), ctx.services, ctx.runtime))));
     } catch (e) {
       error = e.message;
     }
@@ -239,6 +239,7 @@ async function run(checkout, ctx, body) {
     const why = r.status === 0 ? '' : `\n(lerd php ended with ${r.signal ? `signal ${r.signal}` : `exit code ${r.status}`} in ${checkout.path}${out ? '' : ', without output; run the same in a terminal there: lerd php -d display_errors=stderr vendor/bin/typo3 ' + command})`;
     return { ok: r.status === 0, log: `$ typo3 ${command}\n${out}${why}`.trim() };
   }
+  if (body.action === 'solr') return runBin('solr', ['--site', checkout.site.name]);
   if (body.action === 'doctor') return runBin('doctor', [...where, ...(body.fix ? ['--fix'] : [])]);
   if (body.action === 'env') {
     return runBin('env', ['--site', checkout.site.name, ...(body.all ? ['--all'] : checkout.branch ? ['--branch', checkout.branch] : []), ...(body.restore_settings ? ['--restore-settings'] : [])]);
