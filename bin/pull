@@ -5,6 +5,18 @@ const { parseArgs, mcpInput } = require('../lib/args');
 const { load } = require('../lib/config');
 const { resolveCheckout } = require('../lib/checkout');
 const { context, pull, needConfig } = require('../lib/ops');
+const cancel = require('../lib/cancel');
+
+cancel.install();
+
+// A pull that stops waiting on something without an answer must not pass for done.
+let finished = false;
+process.on('beforeExit', () => {
+  if (!finished) {
+    console.error('the pull ended without finishing');
+    process.exit(1);
+  }
+});
 
 (async () => {
   const input = mcpInput();
@@ -18,7 +30,9 @@ const { context, pull, needConfig } = require('../lib/ops');
   });
   const config = needConfig(load(checkout.path) || load(checkout.site.path), checkout);
   await pull(checkout, config, ctx, envName, { after: input ? input.after !== false : !opts['no-after'] });
+  finished = true;
 })().catch((e) => {
+  finished = true;
   console.error(e.message);
-  process.exit(1);
+  process.exit(e instanceof cancel.Cancelled ? 130 : 1);
 });

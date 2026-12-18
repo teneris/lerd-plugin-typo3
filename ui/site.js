@@ -272,6 +272,26 @@ $('pull').addEventListener('click', async () => {
 
 // ---- live progress ----
 
+let livePort = null;
+let hangUp = null;
+
+// Stop types Ctrl+C into the pull's terminal, so the pull stops its step,
+// ends the export on the server and says what it left behind. If it has not
+// ended a few seconds later, the terminal is closed, which lerd follows by
+// ending everything the pull started.
+$('stop').addEventListener('click', async () => {
+  const running = steps.find((x) => x.state === 'run');
+  const during = running && running.id === 'import'
+    ? 'The import is running: stopping it leaves the database half imported, and the before-typo3-pull snapshot below brings back what was there.'
+    : 'Nothing that was not finished yet is imported.';
+  const ok = await confirmDialog('Stop the pull?', during, 'Stop');
+  if (!ok || !livePort) return;
+  $('stop').disabled = true;
+  setProgress('stopping', 'warn');
+  livePort.postMessage('\x03');
+  hangUp = setTimeout(() => livePort && livePort.postMessage({ type: 'close' }), 8000);
+});
+
 const STATE_MARK = { pending: '○', ok: '✓', fail: '✗', skip: '–', run: '' };
 let steps = [];
 
@@ -312,7 +332,10 @@ function onLine(line) {
     }
   } else if (kind === 'done') {
     const [st, ...why] = rest.split(':');
+    $('stop').hidden = true;
+    for (const x of steps) if (x.state === 'pending' || x.state === 'run') x.state = st === 'ok' ? x.state : 'skip';
     if (st === 'ok') setProgress('done', 'ok');
+    else if (st === 'cancel') setProgress('stopped', 'warn');
     else {
       setProgress('failed', 'bad');
       if (why.length) $('raw').textContent += why.join(':') + '\n';
@@ -341,6 +364,9 @@ async function livePull(path, title, fresh) {
   const decoder = new TextDecoder();
   let buf = '';
   let nudged = false;
+  livePort = port;
+  $('stop').hidden = false;
+  $('stop').disabled = false;
   await new Promise((resolve) => {
     port.onmessage = (e) => {
       const msg = e.data;
@@ -362,7 +388,10 @@ async function livePull(path, title, fresh) {
     };
     port.start && port.start();
   });
-  if (!$('progress-state').textContent) setProgress('ended', 'warn');
+  livePort = null;
+  clearTimeout(hangUp);
+  $('stop').hidden = true;
+  if (!$('progress-state').textContent || $('progress-state').textContent === 'stopping') setProgress('ended', 'warn');
   busy(false);
   $('log-box').hidden = true;
   await load();

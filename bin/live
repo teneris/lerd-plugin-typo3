@@ -11,6 +11,8 @@ if (!process.env.LERD_SITE || !/^[\w-]+$/.test(env)) {
   console.log(`##typo3:done:fail:${process.env.LERD_SITE ? 'pick an environment' : 'site is required'}`);
   process.exit(1);
 }
+// Ctrl+C from the tab reaches the pull too; this waits for it to tidy up.
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => {});
 const args = [env, '--site', process.env.LERD_SITE, ...(branch ? ['--branch', branch] : []), ...(q.get('after') === '0' ? ['--no-after'] : [])];
 const r = spawnSync(path.join(__dirname, 'pull'), args, {
   stdio: ['ignore', 'inherit', 'pipe'],
@@ -19,5 +21,5 @@ const r = spawnSync(path.join(__dirname, 'pull'), args, {
 });
 if (r.stderr) process.stdout.write(r.stderr);
 const why = (r.stderr || '').trim().split('\n').pop() || 'failed';
-console.log(r.status === 0 ? '##typo3:done:ok' : `##typo3:done:fail:${why.replace(/[\r\n]+/g, ' ')}`);
+console.log(r.status === 0 ? '##typo3:done:ok' : `##typo3:done:${r.status === 130 ? 'cancel' : 'fail'}:${why.replace(/[\r\n]+/g, ' ')}`);
 process.exit(r.status === 0 ? 0 : 1);
