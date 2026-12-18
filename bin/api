@@ -66,6 +66,7 @@ async function state(checkout, ctx) {
       env_file: fs.existsSync(path.join(c.path, '.env')),
       env_safe: git.safeToWrite(c.path, '.env'),
       settings: git.settingsState(c.path, config.settings),
+      vite: require('../lib/vite').check(c),
       sites: (() => {
         try {
           return siteConfig.check(c, all);

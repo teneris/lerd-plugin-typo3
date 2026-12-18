@@ -44,6 +44,7 @@ Every TYPO3 site gets a **TYPO3** tab in the dashboard: environments as cards wi
 - Streams the dump: the server exports, packs it with zstd, pigz or `gzip -1` (whatever it has) and sends it while it runs, and it is unpacked here on arrival. ssh's own slower compression stays off.
 - Dumps with typo3-console's `database:export -e …` when the server has it, else reads TYPO3's merged configuration on the server and dumps with `mysqldump` (excluded tables as structure only) or `pg_dump`.
 - Takes a `before-typo3-pull` snapshot and imports with `lerd db:import --fresh`, so `lerd db:restore before-typo3-pull` undoes it. Swaps MariaDB collations MySQL refuses when the site uses Lerd's MySQL.
+- Shows per checkout whether TYPO3's `vite_asset_collector` reaches the Vite dev server lerd serves under `/@lerd-vite/`, with a patch the extension needs for that path (see DOCS.md).
 - Copies the `files:` folders with rsync, one way, without `--delete`, leaving out `_processed_/` and `_temp_/` and every file git tracks, and only into folders git ignores.
 - Writes the configured keys into `.env` of the main checkout and of each worktree, with the checkout's own domain, URL and database. A worktree without `.env` gets a copy of the main one first.
 - Refuses to write `.env` unless git ignores it, and puts back the tracked `config/system/settings.php` lerd changed, only when asked and only when lerd's backup equals the committed file.

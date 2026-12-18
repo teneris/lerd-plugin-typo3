@@ -50,6 +50,10 @@ env:
   DB_DATABASE: "{{database}}"          # tells lerd, and plugins like sync, the database name
   TYPO3_BASE_URL: "{{url}}"            # use it in config/sites/*/config.yaml as '%env(TYPO3_BASE_URL)%'
   SECOND_SITE_URL: "{{scheme}}://second-site.test/"
+  # Vite's dev server through lerd (see the plugin docs, "Vite"): each checkout
+  # gets its own, on its own domain under /@lerd-vite/.
+  # TYPO3_VITE_DEV_SERVER: "{{url}}@lerd-vite/"
+  # TYPO3_CONTEXT: "Development"
 
 # On top of env, for worktrees only. A worktree is served on <branch>.<domain>
 # and every subdomain of it, so a second site can live on one of those.

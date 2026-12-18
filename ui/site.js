@@ -536,6 +536,11 @@ function renderCheckouts() {
           pill(s.status === 'ok' ? 'ok' : s.status === 'warn' ? 'other checkout' : 'wrong', s.status === 'ok' ? 'ok' : s.status === 'warn' ? 'warn' : 'bad'),
           s.note ? el('span', { class: 'lerd-muted', text: s.note }) : null,
           s.from ? el('span', { class: 'lerd-muted', title: s.file || '', text: `(${s.from})` }) : null)),
+        c.vite ? el('span', { class: 'sub site-row' },
+          el('span', { class: 'lerd-muted', text: 'vite →' }),
+          el('span', { class: 'lerd-mono', text: c.vite.url }),
+          pill(c.vite.status === 'ok' ? 'ready' : c.vite.status === 'warn' ? 'dev server off' : 'not ready', c.vite.status === 'ok' ? 'ok' : c.vite.status === 'warn' ? 'warn' : 'bad'),
+          ...c.vite.items.filter((i) => i.status !== 'ok').map((i) => el('span', { class: 'lerd-muted', text: i.note }))) : null,
         c.error ? el('span', { class: 'sub lerd-muted', text: c.error }) : null,
         lines ? el('details', { class: 'sub' }, el('summary', { text: `.env: ${Object.keys(c.env).length} keys` }), el('pre', { class: 'lerd-mono', text: lines })) : null),
       el('span', { class: 'pills' }, ...pills));

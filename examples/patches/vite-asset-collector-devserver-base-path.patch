@@ -1,0 +1,46 @@
+diff --git a/Classes/Service/ViteService.php b/Classes/Service/ViteService.php
+--- a/Classes/Service/ViteService.php
++++ b/Classes/Service/ViteService.php
+@@ -74,21 +74,21 @@
+         $scriptTagAttributes = $this->prepareScriptAttributes($scriptTagAttributes);
+         $this->assetCollector->addJavaScript(
+             'vite',
+-            (string)$devServerUri->withPath('@vite/client'),
++            (string)$this->devServerPath($devServerUri, '@vite/client'),
+             ['type' => 'module', ...$scriptTagAttributes],
+             $assetOptions
+         );
+         if (VitePathUtility::isCssFile($entry)) {
+             $this->assetCollector->addStyleSheet(
+                 "vite:{$entry}",
+-                (string)$devServerUri->withPath($entry),
++                (string)$this->devServerPath($devServerUri, $entry),
+                 $cssTagAttributes,
+                 $assetOptions
+             );
+         } else {
+             $this->assetCollector->addJavaScript(
+                 "vite:{$entry}",
+-                (string)$devServerUri->withPath($entry),
++                (string)$this->devServerPath($devServerUri, $entry),
+                 ['type' => 'module', ...$scriptTagAttributes],
+                 $assetOptions
+             );
+@@ -100,7 +100,16 @@
+         string $assetFile,
+     ): string {
+         $assetFile = $this->determineAssetIdentifierFromExtensionPath($assetFile, false);
+-        return (string)$devServerUri->withPath($assetFile);
++        return (string)$this->devServerPath($devServerUri, $assetFile);
++    }
++
++    /**
++     * Keeps a path the dev server URI already has, like the /@lerd-vite/ prefix
++     * lerd serves vite under on the site's own domain.
++     */
++    private function devServerPath(UriInterface $devServerUri, string $path): UriInterface
++    {
++        return $devServerUri->withPath(rtrim($devServerUri->getPath(), '/') . '/' . ltrim($path, '/'));
+     }
+ 
+     public function determineEntrypointFromManifest(string $manifestFile): string

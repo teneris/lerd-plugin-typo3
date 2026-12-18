@@ -44,6 +44,7 @@ On a TYPO3 site the **TYPO3** tab works on the checkout picked in the dashboard 
 - **Environments**: one card per server with its SSH address and whether it answers, and how a pull would dump there (typo3-console or mysqldump). Click a card to pull from it. The gear opens its details: status, dump method and excluded tables, and a form for name, SSH, port, path, PHP binary, console path and default, with **Test connection** and **Remove**. **Add environment** adds one, and **Edit config** opens the whole `.lerd/typo3.yaml`. Changes are written into that file, keeping its comments; commit it so the team gets them.
 - **Database**: pulls the selected environment into this checkout's database, with or without `after_pull`. **Left out** shows the tables whose data the pull skips; **Edit** next to it changes the project's list, or, with **Only for <environment>** ticked, a list for the selected environment alone (unticking it drops that list again). **TYPO3 defaults** fills in the plugin's standard list. Names may use `*`, one per line or separated by commas, and are written into `.lerd/typo3.yaml`. A step list follows it live: connecting over SSH, the snapshot, the download with the megabytes so far, the import, `.env` and each `after_pull` command, each with its time, and the full output folded below. The pull keeps running when you leave the tab, and opening the tab again picks it up. **Stop** ends it: the export on the server is stopped and nothing half-downloaded is imported; stopped during the import, the database is left half imported and the step says so, and the `before-typo3-pull` snapshot brings back what was there.
 - **Files**: the same for the folders under `files:`, with **Pull files**, the progress (percent, files checked and copied, megabytes) and **Stop**. **Edit** next to **Left out** changes the folders and what is left out of them. A folder git does not ignore disables the button until it is in `.gitignore`.
+- Each checkout also shows whether Vite's dev server is wired up there (see [Vite](#vite)).
 - **TYPO3 commands** for the checkout the tab shows, main or worktree: flush caches, warm them up, update the schema, set up extensions, run upgrade wizards and create the admin. They are TYPO3's commands lerd's own quick commands (`lerd run flush` and so on) run for the main checkout, here for a worktree too.
 - **Checkouts**: every checkout with its URL, database, the base URL each TYPO3 site gets there and the `.env` values it gets (secrets masked), with warnings when `.env` is missing or not ignored, or `settings.php` was changed. **Write .env for all** does `lerd typo3:env --all`, with the box ticked also `--restore-settings`.
 - **Snapshots** of the checkout's database, each with **Restore**.
@@ -93,6 +94,39 @@ baseVariants:
 TYPO3 takes the first variant whose condition holds, and it caches site configurations with `%env()%` already filled in. So when `lerd typo3:env` (or the worktree hook) changes a key a site configuration reads, it runs `typo3 cache:flush` in that checkout, if it has a cache yet.
 
 Every checkout's row in the tab, `lerd typo3:list` and `lerd typo3:env` show which base each site gets there, read from its `config.yaml` and its `.env` the way TYPO3 would: **ok** when it is a domain lerd serves for that checkout, **other checkout** when a worktree still points at the main one (or the other way round), and **wrong** when it lands on the live site or a key is missing. The check understands `getenv()`, `applicationContext` (from `TYPO3_CONTEXT` in `.env`), `==`, `!=`, `and`, `or` and `not`; a condition beyond that is named rather than guessed.
+
+## Vite
+
+Lerd runs Vite's dev server as a worker on this machine and serves it on the checkout's own domain under `/@lerd-vite/`: HTTPS with the site's certificate, the hot-reload websocket on the same address, a port of its own for every worktree, and the origin, allowed hosts and CORS set by lerd, without touching `vite.config.js`. It does that for any host worker that starts Vite. Lerd's TYPO3 definition has none, so the project declares it in `.lerd.yaml` and commits it:
+
+```yaml
+workers:
+  - vite              # starts with the site; every worktree gets its own
+custom_workers:
+  vite:
+    label: Vite
+    command: npm run dev   # the package.json script that runs vite
+    restart: on-failure
+    host: true
+    per_worktree: true
+    replaces_build: true
+    check:
+      file: node_modules/vite
+```
+
+TYPO3's `vite_asset_collector` then needs three things, which the tab shows per checkout as **vite → … ready**:
+
+1. The dev server's address in `.env`, per checkout: `TYPO3_VITE_DEV_SERVER: "{{url}}@lerd-vite/"` under `env:` in `.lerd/typo3.yaml`, read in `additional.php` as `'devServerUri' => getenv('TYPO3_VITE_DEV_SERVER') ?: 'auto'`. A worktree gets its own domain there by itself.
+2. A Development context (`TYPO3_CONTEXT`), since `useDevServer: auto` only uses the dev server then. Without the worker running, the page then asks a server that is not there; lerd answers with a 502 that says so.
+3. A patch: up to 2.0 the extension builds its URLs with `withPath()`, which throws the `/@lerd-vite/` path away. [examples/patches/vite-asset-collector-devserver-base-path.patch](examples/patches/vite-asset-collector-devserver-base-path.patch) keeps it (written against 1.16.1; a URL without a path, like DDEV's, comes out as before). With `cweagans/composer-patches`:
+
+```json
+"praetorius/vite-asset-collector": [
+  { "description": "Keep the dev server URI's path, like lerd's /@lerd-vite/", "url": "patches/vite-asset-collector-devserver-base-path.patch", "depth": 1 }
+]
+```
+
+`vite-plugin-typo3` allows `.ddev.site` only; lerd's own settings for the dev server add the site's domains on top, and its `vite-plugin-auto-origin` reads the `X-Forwarded-Proto` lerd sends, so assets are asked for over HTTPS.
 
 ## Nothing local in a commit
 
