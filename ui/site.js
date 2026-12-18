@@ -258,8 +258,122 @@ function renderDb() {
 $('pull').addEventListener('click', async () => {
   const env = current;
   const ok = await confirmDialog(`Pull the ${env} database?`, `${state.database} in lerd is replaced with ${env}'s database. A before-typo3-pull snapshot is taken first, which the snapshots below can restore.`, 'Pull database');
-  if (ok) act(`Pull from ${env}`, { action: 'pull', env, after: $('after').checked });
+  if (!ok) return;
+  const after = $('after').checked;
+  try {
+    await livePull('live?' + q() + '&env=' + encodeURIComponent(env) + '&after=' + (after ? '1' : '0'), `Pull from ${env}`, true);
+  } catch {
+    // A lerd without terminals for plugin pages: one call, the output at the end.
+    act(`Pull from ${env}`, { action: 'pull', env, after });
+  }
 });
+
+// ---- live progress ----
+
+const STATE_MARK = { pending: '○', ok: '✓', fail: '✗', skip: '–', run: '' };
+let steps = [];
+
+function renderSteps() {
+  $('steps').replaceChildren(...steps.map((s) => el('div', { class: 'lerd-row item step', 'data-state': s.state },
+    el('span', { class: 'state', text: STATE_MARK[s.state] }),
+    el('span', { class: 'meta' },
+      el('span', { class: 'title', text: s.label }),
+      s.note ? el('span', { class: 'sub lerd-muted', text: s.note }) : null))));
+}
+
+function setProgress(text, kind) {
+  $('progress-state').replaceChildren(text ? pill(text, kind) : '');
+}
+
+// Lines from the terminal: markers drive the step list, the rest is output.
+function onLine(line) {
+  const m = /^##typo3:([a-z]+):?(.*)$/.exec(line);
+  if (!m) {
+    if (line.trim()) $('raw').textContent += line + '\n';
+    return;
+  }
+  const [, kind, rest] = m;
+  if (kind === 'plan') {
+    try {
+      steps = JSON.parse(rest).map(([id, label]) => ({ id, label, state: 'pending', note: '' }));
+    } catch {}
+  } else if (kind === 'step') {
+    const [id, st, ...text] = rest.split(':');
+    const s = steps.find((x) => x.id === id);
+    if (!s) return;
+    const note = text.join(':');
+    if (st === 'note') s.note = note;
+    else {
+      s.state = st;
+      if (st === 'run') s.label = note || s.label;
+      else s.note = note || s.note;
+    }
+  } else if (kind === 'done') {
+    const [st, ...why] = rest.split(':');
+    if (st === 'ok') setProgress('done', 'ok');
+    else {
+      setProgress('failed', 'bad');
+      if (why.length) $('raw').textContent += why.join(':') + '\n';
+      $('raw-box').open = true;
+    }
+  }
+  renderSteps();
+}
+
+// Opens the pull behind lerd's pseudo terminal and follows it. Rejects only
+// when this lerd cannot open one, so the caller can fall back.
+async function livePull(path, title, fresh) {
+  const port = await lerd.terminal(path, { cols: 200, rows: 50 });
+  busy(true, title);
+  $('log-box').hidden = true;
+  $('progress-box').hidden = false;
+  $('progress-title').textContent = title;
+  if (fresh) {
+    steps = [];
+    $('raw').textContent = '';
+    $('raw-box').open = false;
+  }
+  setProgress('running', 'accent');
+  renderSteps();
+  $('progress-box').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const decoder = new TextDecoder();
+  let buf = '';
+  let nudged = false;
+  await new Promise((resolve) => {
+    port.onmessage = (e) => {
+      const msg = e.data;
+      if (msg && typeof msg.byteLength === 'number') {
+        buf += decoder.decode(msg, { stream: true });
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop();
+        // Strip terminal colours, and keep what a carriage return left on screen.
+        for (const raw of lines) onLine(raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split('\r').pop());
+      } else if (msg && msg.type === 'session' && !nudged) {
+        // A keystroke marks the run as the user's, so lerd keeps it going
+        // when this tab closes; reopening the tab picks it up again.
+        nudged = true;
+        port.postMessage('\r');
+      } else if (msg && msg.type === 'close') {
+        if (buf) onLine(buf);
+        resolve();
+      }
+    };
+    port.start && port.start();
+  });
+  if (!$('progress-state').textContent) setProgress('ended', 'warn');
+  busy(false);
+  $('log-box').hidden = true;
+  await load();
+}
+
+// A pull still running from before this tab was opened.
+async function resume() {
+  try {
+    const runs = JSON.parse(await lerd.api('live?' + q()));
+    const last = Array.isArray(runs) && runs[runs.length - 1];
+    if (last && last.id) await livePull('live?' + q() + '&session=' + encodeURIComponent(last.id), 'Pull still running', true);
+  } catch {}
+}
 
 // ---- checkouts ----
 
@@ -354,4 +468,5 @@ async function act(label, body) {
 
 load().then(() => {
   if (current) check(current);
+  resume();
 });

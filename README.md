@@ -28,12 +28,12 @@ lerd typo3:pull staging             # dump, snapshot, import, extension:setup, c
 lerd typo3:list                     # environments and each checkout's .env values
 ```
 
-Every TYPO3 site gets a **TYPO3** tab in the dashboard: environments as cards with their connection status and a detail view to edit them, a pull from the one you pick, see each checkout's URL, database and `.env` values, write `.env` for all checkouts, and restore a snapshot. The site's **Commands** menu gets **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull` through Lerd's MCP server. The full instructions are in [DOCS.md](DOCS.md), the plugin's Documentation tab in the dashboard.
+Every TYPO3 site gets a **TYPO3** tab in the dashboard: environments as cards with their connection status and a detail view to edit them, a pull from the one you pick with its steps shown live, see each checkout's URL, database and `.env` values, write `.env` for all checkouts, and restore a snapshot. The site's **Commands** menu gets **Pull TYPO3 database** and **Write TYPO3 .env**, and AI assistants get `typo3_list` and `typo3_pull` through Lerd's MCP server. The full instructions are in [DOCS.md](DOCS.md), the plugin's Documentation tab in the dashboard.
 
 ## What it adds to Lerd
 
 - Commands `typo3:pull`, `typo3:env`, `typo3:list`
-- A **TYPO3** site tab, shown on sites whose framework is TYPO3, with three API endpoints behind it (`state`, `check`, `run`), all loopback only
+- A **TYPO3** site tab, shown on sites whose framework is TYPO3, with API endpoints behind it (`state`, `check`, `run`, loopback only, and `live`, a terminal endpoint the tab reads the pull's progress from)
 - Site commands **Pull TYPO3 database** and **Write TYPO3 .env**
 - A `worktree.added` hook that writes the new worktree's `.env`
 - MCP tools `typo3_list` and `typo3_pull`, with a skill
