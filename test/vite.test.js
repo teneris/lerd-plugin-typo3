@@ -80,18 +80,18 @@ test('TYPO3 up to 12 gets the backend block, unless the user wrote a /typo3/ loc
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lerd-typo3-be-'));
   const checkout = { path: dir };
   assert.equal(n.needsBackend(dir), false);
-  assert.deepEqual(n.wantedFor(checkout, '', { subdomain: 'vite' }), [n.block('vite')]);
+  assert.deepEqual(n.wantedFor(checkout, '', { subdomain: 'vite' }), [n.cspBlock(), n.block('vite')]);
   fs.mkdirSync(path.join(dir, 'public', 'typo3'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'public', 'typo3', 'index.php'), '<?php');
   assert.equal(n.needsBackend(dir), true);
-  assert.deepEqual(n.wantedFor(checkout, '', null), [n.backendBlock()]);
+  assert.deepEqual(n.wantedFor(checkout, '', null), [n.backendBlock(), n.cspBlock()]);
   // Already merged: still wanted (ensure skips it as present), never doubled.
   const both = n.mergeAll('', [n.backendBlock(), n.block()]);
   assert.equal(n.ownBackend(both), false);
   assert.equal(n.mergeAll(both, [n.backendBlock(), n.block()]), both);
   // The user's own rule wins.
   assert.equal(n.ownBackend('location /typo3/ {\n try_files $uri /typo3/index.php;\n}\n'), true);
-  assert.deepEqual(n.wantedFor(checkout, 'location /typo3/ { }', null), []);
+  assert.deepEqual(n.wantedFor(checkout, 'location /typo3/ { }', null), [n.cspBlock()]);
   // A custom web-dir from composer.json.
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lerd-typo3-be-'));
   fs.writeFileSync(path.join(other, 'composer.json'), JSON.stringify({ extra: { 'typo3/cms': { 'web-dir': 'web' } } }));

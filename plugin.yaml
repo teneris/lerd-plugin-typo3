@@ -1,7 +1,7 @@
 api_version: 1
 name: typo3
 lerd: ">=2.0"
-version: 0.14.0
+version: 0.15.0
 description: TYPO3 for Lerd. Pull a server's database without the cache tables and its fileadmin, wire .env to Lerd's database and give every worktree its own base URL
 docs: DOCS.md
 icon: icon.svg
@@ -18,7 +18,7 @@ commands:
     usage: "Write the .env values from .lerd/typo3.yaml into this checkout, or every checkout with --all; --restore-settings puts back the settings.php lerd changed: env [--all] [--restore-settings]"
     run: bin/env
   - name: doctor
-    usage: "Check what this checkout needs from the machine: memory_limit, ImageMagick and Ghostscript as the site's PHP runs them, TYPO3's processor_path, the /typo3/ nginx rule and settings.php; --fix fixes what stays on this machine: doctor [--fix]"
+    usage: "Check what this checkout needs from the machine: PHP limits, ImageMagick and Ghostscript as the site's PHP runs them, TYPO3's processor_path, the /typo3/ and fileadmin CSP nginx rules and settings.php; --fix fixes what stays on this machine: doctor [--fix]"
     run: bin/doctor
   - name: list
     usage: The project's environments, the tables a pull leaves out and the .env values of each checkout
@@ -79,7 +79,7 @@ mcp:
       run: bin/files
       timeout: 10m
     - name: doctor
-      description: "Check a TYPO3 checkout's machine setup under lerd: memory_limit, ImageMagick and Ghostscript as the site's PHP runs them (PDF previews included), TYPO3's processor_path, the /typo3/ nginx rule TYPO3 up to 12 needs, and settings.php changes. With fix, installs ImageMagick/Ghostscript with Homebrew, points ImageMagick at Ghostscript's full path, sets memory_limit and adds the nginx rule; never touches committed files"
+      description: "Check a TYPO3 checkout's machine setup under lerd: memory_limit, max_execution_time, max_input_vars, ImageMagick and Ghostscript as the site's PHP runs them (PDF previews included), TYPO3's processor_path, the /typo3/ nginx rule TYPO3 up to 12 needs, fileadmin's Content-Security-Policy, and settings.php changes. With fix, installs ImageMagick/Ghostscript with Homebrew, points ImageMagick at Ghostscript's full path, raises the PHP limits and adds the nginx rules; never touches committed files"
       input_schema:
         type: object
         required: [site]

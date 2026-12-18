@@ -60,6 +60,8 @@ test('the ini editor lerd opens sets the key in the file it is given', () => {
   fs.writeFileSync(file, 'display_errors = On\n');
   execFileSync(path.join(__dirname, '../bin/ini-editor'), [file], { env: { ...process.env, LERD_TYPO3_INI_SET: 'memory_limit=512M' } });
   assert.equal(fs.readFileSync(file, 'utf8'), 'display_errors = On\nmemory_limit = 512M\n');
+  execFileSync(path.join(__dirname, '../bin/ini-editor'), [file], { env: { ...process.env, LERD_TYPO3_INI_SET: JSON.stringify({ memory_limit: '1G', max_input_vars: '1500' }) } });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'display_errors = On\nmemory_limit = 1G\nmax_input_vars = 1500\n');
 });
 
 // A checkout on a fake lerd whose `php` is this machine's PHP, on the
@@ -69,10 +71,10 @@ function fakeLerd(dir, { memory = '128M', nginxText = '' } = {}) {
   const ngx = path.join(dir, 'override.conf');
   const ini = path.join(dir, 'shared.ini');
   fs.writeFileSync(ngx, nginxText);
-  fs.writeFileSync(ini, `memory_limit = ${memory}\n`);
+  fs.writeFileSync(ini, `memory_limit = ${memory}\nmax_input_vars = 1000\n`);
   fs.writeFileSync(bin, `#!/bin/sh
 case "$1" in
-  php) shift; m=$(sed -n 's/^memory_limit = //p' '${ini}'); exec php -d memory_limit=$m "$@";;
+  php) shift; exec php -n -c '${ini}' "$@";;
   nginx) if [ "$2" = show ]; then cat '${ngx}'; else "$EDITOR" '${ngx}'; fi;;
   php:ini) "$EDITOR" '${ini}';;
   *) exit 1;;
@@ -97,22 +99,36 @@ test('checks and fixes a container-runtime checkout', { skip: !fs.existsSync('/u
     const byId = (items) => Object.fromEntries(items.map((i) => [i.id, i]));
     let c = byId(doctor.checks(checkout, null));
     assert.equal(c.runtime.status, 'ok');
-    assert.equal(c.memory.status, 'bad');
+    assert.equal(c.memory_limit.status, 'bad');
+    assert.equal(c.max_execution_time.status, 'bad');
+    assert.match(c.max_execution_time.note, /^30;/);
+    assert.equal(c.max_input_vars.status, 'bad');
+    assert.equal(c.csp.status, 'bad');
     assert.equal(c.processor_path.status, 'bad');
     assert.match(c.processor_path.note, /has no convert/);
     assert.match(c.processor_path.note, /getenv\('TYPO3_GFX_PROCESSOR_PATH'\)/);
     assert.equal(c.backend.status, 'bad');
     const done = doctor.fix(checkout, null, () => {});
-    assert.equal(done.length, 2);
-    assert.match(fs.readFileSync(f.ini, 'utf8'), /memory_limit = 512M/);
+    assert.equal(done.length, 3);
+    assert.equal(fs.readFileSync(f.ini, 'utf8'), 'memory_limit = 512M\nmax_input_vars = 1500\nmax_execution_time = 240\n');
     assert.match(fs.readFileSync(f.ngx, 'utf8'), /location \/typo3\//);
+    assert.match(fs.readFileSync(f.ngx, 'utf8'), /location \/fileadmin\/ \{/);
     c = byId(doctor.checks(checkout, null));
-    assert.equal(c.memory.status, 'ok');
-    assert.equal(c.backend.status, 'ok');
+    for (const id of ['memory_limit', 'max_execution_time', 'max_input_vars', 'backend', 'csp']) assert.equal(c[id].status, 'ok', id);
     fs.writeFileSync(path.join(co, 'config/system/additional.php'), "<?php ['processor_path' => '/usr/bin/'];");
     c = byId(doctor.checks(checkout, null));
     assert.equal(c.processor_path.status, fs.existsSync('/usr/bin/convert') ? 'ok' : 'bad');
   } finally {
     process.env.LERD_BIN = old;
   }
+});
+
+test('a CSP the user set keeps the plugin one out', () => {
+  const n = require('../lib/nginx');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lerd-typo3-csp-'));
+  const checkout = { path: dir };
+  assert.deepEqual(n.wantedFor(checkout, '', null), [n.cspBlock()]);
+  assert.deepEqual(n.wantedFor(checkout, n.cspBlock(), null), [n.cspBlock()]);
+  assert.equal(n.ownCsp(n.cspBlock()), false);
+  assert.deepEqual(n.wantedFor(checkout, 'location /fileadmin/ { add_header Content-Security-Policy "x"; }', null), []);
 });

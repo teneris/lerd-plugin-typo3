@@ -120,20 +120,21 @@ If the override already has a `location /typo3/` you wrote yourself, the plugin 
 | Check | Why |
 |---|---|
 | PHP runtime | native (PHP on the Mac) or container (Lerd's image) decides most of the rest |
-| `memory_limit` | Lerd's PHP has no php.ini of its own, so 128M; TYPO3's cache rebuild and image processing need more |
+| `memory_limit`, `max_execution_time`, `max_input_vars` | Lerd's PHP has no php.ini of its own, so PHP's defaults (128M, 30, 1000); TYPO3's install tool asks for at least 256M, 240 and 1500. Read from the ini files PHP loads, since the CLI always reports 0 for `max_execution_time` |
 | ImageMagick, Ghostscript | Lerd's image ships both in `/usr/bin/`; native PHP needs Homebrew's |
 | Ghostscript for ImageMagick | Lerd's native PHP-FPM runs with launchd's PATH (`/usr/bin:/bin:/usr/sbin:/sbin`), so ImageMagick's bare `gs` for PDF and AI is not found, and TYPO3 says "Image generation failed" |
 | PDF preview | renders TYPO3's install tool test PDF with that PATH |
 | TYPO3 `processor_path` | the folder the project sets (`additional.php` over `settings.php`, a `getenv()` read from `.env`) has `convert` (`gm` for GraphicsMagick) |
 | Backend URL `/typo3/` | the nginx rule TYPO3 up to 12 needs |
+| fileadmin Content-Security-Policy | the header TYPO3's `fileadmin/.htaccess` sends for user uploads, which nginx never reads; the install tool reports "missing Content-Security-Policy for this location" without it |
 | `settings.php` | local changes that should not be committed |
 
 `lerd typo3:doctor --fix`, or **Fix setup**, then:
 
 - installs ImageMagick and Ghostscript with Homebrew when native PHP lacks them,
 - replaces the bare `gs` in the `delegates.xml` ImageMagick reads (its `CONFIGURE_PATH`, inside Homebrew's Cellar) with Ghostscript's full path, keeping a `.lerd-typo3.bak` beside it. A `brew upgrade imagemagick` brings a fresh file, so run it again after one,
-- sets `memory_limit = 512M` in `lerd php:ini shared`, which applies it to every PHP version,
-- adds the `/typo3/` rule.
+- sets `memory_limit = 512M`, `max_execution_time = 240` and `max_input_vars = 1500`, whichever are too low, in `lerd php:ini shared`, which applies them to every PHP version,
+- adds the `/typo3/` rule and the fileadmin Content-Security-Policy (the same headers as TYPO3's `.htaccess`, the PDF one included) to the local nginx override. `lerd typo3:env` and new worktrees add both too; a `Content-Security-Policy` you set yourself in the override is left alone.
 
 It never changes a committed file. A `processor_path` that points at the wrong folder is the project's to change; the doctor says how. Projects whose `processor_path` is fixed to `/usr/bin/` can read it from the environment instead, which leaves servers as they are:
 
